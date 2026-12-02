@@ -114,7 +114,7 @@ public sealed class PersonalDataSerializationTests
         await store.EraseAsync(patient.Value.ToString(), DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
         using var provider = OwningProvider(store);
 
-        Assert.Throws<InvalidOperationException>(() => Wrap(provider, new PatientRegistered(patient, "Ada Lovelace", null)));
+        Assert.Throws<DataSubjectErasedException>(() => Wrap(provider, new PatientRegistered(patient, "Ada Lovelace", null)));
     }
 
     [Fact]

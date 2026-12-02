@@ -13,7 +13,7 @@ public sealed class InMemoryKeyStore : IDataSubjectKeyStore
 
     public byte[] GetOrCreateKey(string subjectId) =>
         _tombstones.ContainsKey(subjectId)
-            ? throw new InvalidOperationException($"The data subject '{subjectId}' was erased.")
+            ? throw new DataSubjectErasedException($"The data subject '{subjectId}' was erased.")
             : _keys.GetOrAdd(subjectId, static _ => RandomNumberGenerator.GetBytes(32));
 
     public Task EraseAsync(string subjectId, DateTimeOffset erasedAt, CancellationToken cancellationToken)

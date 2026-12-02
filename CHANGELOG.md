@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-02
+
 ### Added
 
 - `IRepository<TAggregate, TKey>.RemoveAsync` erases an aggregate in the next commit: the EF Core
@@ -19,8 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it. Policies are discovered by `AddHandlersFrom`, run on a durable local queue of their own,
   `thessera-policies`, partitioned like the others, and every decided command is sent through
   `ISender` from a DI scope — and so a unit of work — of its own. Only the event is persisted; a
-  retry decides and sends every command again, so they must be idempotent. `PolicyRunner`,
-  `PolicyEnvelope` and `PolicyEnvelopeHandler` are the runtime side. See
+  retry decides and sends every command again, so they must be idempotent. See
   [ADR 0028](docs/architecture/0028-domain-event-policies-turn-an-event-into-commands.md).
 - `Examples/Erasure`, showing how a person's data is erased for good. `Erasure` erases a
   state-stored patient and, through a policy, its event-sourced readings in one host.
@@ -34,17 +35,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IDataSubjectEraser` deletes a subject's key, writes a tombstone and sends the erase command the
   consumer registered, and every start re-sends it for each tombstone within retention.
   `UseGdprReadOnly` lets a receiving service read the owner's keys. A shredded field reads as its
-  declared fallback, so streams stay rehydratable. See
+  declared fallback, so streams stay rehydratable. Writing personal data for an erased subject
+  throws `DataSubjectErasedException`, an `InvalidOperationException`, and an integration event not
+  yet sent when its subject is erased is dropped rather than sent. See
   [ADR 0031](docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md).
+- `Examples/Erasure/CryptoShredding`, showing the Gdpr package end to end: an event-sourced patient
+  whose personal fields are encrypted, a care service that reads the encrypted name over RabbitMQ
+  with the owner's keys, forgetting a patient by deleting the key — also before its registration
+  was sent — and a restored backup that reads as fallbacks, refuses new personal data and is
+  removed again at the next start.
 - `PersonalDataAttribute` and `DataSubjectAttribute` in `GaWeCodes.Thessera.Domain.Privacy`, so a
   domain marks its personal fields without depending on cryptography.
 - `ThesseraOptions.UseFeature(IFeatureAdapter)` lets a package add a cross-cutting feature through
   `FeatureRegistrationContext`, and `IJsonSerializationContributor` lets it adjust the JSON options
   that domain-event envelopes, the Marten event store and Wolverine's message storage share.
-  `DomainEventEnvelopeSerializer` gains a constructor that takes the contributors.
 
 ### Changed
 
+- **Breaking:** `IRepository<TAggregate, TKey>` gains `RemoveAsync`. A consumer that implements the
+  interface itself, typically an in-memory fake for tests, has to add it before it compiles again.
 - With a store selected, dead letters now expire after 30 days instead of being kept forever, since
   a dead-lettered envelope carries the full payload of its event. A host changes the retention, or
   turns expiry off, through `CustomizeWolverine` with
@@ -60,9 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The `StateStored`, `EventSourced` and `MixedPersistence` example tests compile again against the
-  renamed `PostgreSqlCollectionDefinition`, and the `MixedPersistence` examples carry working
-  default connection strings again.
+- The `MixedPersistence` examples carry working default connection strings again.
 
 ## [1.0.0-rc.1] - 2026-11-27
 
@@ -310,7 +317,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.1...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.2...main
+[1.0.0-rc.2]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-preview.4...v1.0.0-rc.1
 [1.0.0-preview.4]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-preview.3...v1.0.0-preview.4
 [1.0.0-preview.3]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-preview.2...v1.0.0-preview.3

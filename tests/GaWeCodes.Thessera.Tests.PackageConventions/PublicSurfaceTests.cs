@@ -125,6 +125,7 @@ public sealed class PublicSurfaceTests
     private static readonly string[] IntendedGdprApi =
     [
         "GaWeCodes.Thessera.GdprExtensions",
+        "GaWeCodes.Thessera.Gdpr.DataSubjectErasedException",
         "GaWeCodes.Thessera.Gdpr.DataSubjectTombstone",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectEraser",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader",

@@ -15,7 +15,7 @@ public interface IDataSubjectKeyStore : IDataSubjectKeyReader
     /// </summary>
     /// <param name="subjectId">The subject, as its formatted id.</param>
     /// <returns>The 32-byte key.</returns>
-    /// <exception cref="InvalidOperationException">The subject was erased and has a tombstone.</exception>
+    /// <exception cref="DataSubjectErasedException">The subject was erased and has a tombstone.</exception>
     byte[] GetOrCreateKey(string subjectId);
 
     /// <summary>

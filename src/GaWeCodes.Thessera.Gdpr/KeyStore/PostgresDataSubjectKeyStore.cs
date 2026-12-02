@@ -72,7 +72,7 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
 
             if (tombstone.ExecuteScalar() is true)
             {
-                throw new InvalidOperationException(
+                throw new DataSubjectErasedException(
                     $"The data subject '{subjectId}' was erased. Its personal data cannot be written again while its " +
                     "tombstone is retained, because the erasure is re-applied at every start and would shred it.");
             }

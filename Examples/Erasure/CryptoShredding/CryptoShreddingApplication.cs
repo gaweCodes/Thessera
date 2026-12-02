@@ -1,0 +1,236 @@
+using CryptoShredding.Care;
+using GaWeCodes.Thessera;
+using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Application.Results;
+using GaWeCodes.Thessera.Core.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
+using Wolverine;
+
+namespace CryptoShredding;
+
+/// <summary>
+/// Crypto-shredding of personal data that has to live in events. The patients context keeps its
+/// patients as Marten event streams whose personal fields are encrypted with a key per patient, and
+/// publishes the name, still encrypted, to the care context over RabbitMQ. Forgetting a patient
+/// deletes the key; the stream is then removed, and removed again whenever it comes back with a
+/// restored backup. Both hosts run in this process only so the example starts with one command.
+/// </summary>
+public sealed class CryptoShreddingApplication : IAsyncDisposable
+{
+    public const string DefaultConnectionString = "Host=localhost;Port=5432;Database=thessera_crypto_shredding_example;Username=postgres;Password=postgres";
+    public const string DefaultRabbitMqUri = "amqp://guest:guest@localhost:5672/";
+
+    /// <summary>
+    /// A fixed master key so the example starts without a secret store. Never use a key from source
+    /// code outside an example: it wraps every patient's key, so whoever holds it and a dump of the key
+    /// store can read every personal field.
+    /// </summary>
+    public const string DefaultMasterKey = "V1uGqz3fDQDOV+ucyBCqnRiwiUM9rsy4RTm2DlVNYaQ=";
+
+    public const string ExchangeName = "thessera-crypto-shredding-example";
+    public const string ContextName = "patients";
+
+    /// <summary>
+    /// How long an erasure keeps being re-applied at start. Keep it at least as long as your oldest
+    /// backup of the event store.
+    /// </summary>
+    public static readonly TimeSpan TombstoneRetention = TimeSpan.FromDays(90);
+
+    private readonly IHost _host;
+    private readonly CareService _care;
+    private readonly string _connectionString;
+
+    private CryptoShreddingApplication(IHost host, CareService care, string connectionString)
+    {
+        _host = host;
+        _care = care;
+        _connectionString = connectionString;
+    }
+
+    /// <summary>
+    /// Starts the patients host first, because it creates the key store's schema, then the care host,
+    /// which only reads that schema. The key store and the care context get databases of their own,
+    /// named after the event store's with <c>_keys</c> and <c>_care</c> appended.
+    /// </summary>
+    public static async Task<CryptoShreddingApplication> StartAsync(
+        string? connectionString = null,
+        Uri? rabbitMqUri = null,
+        string? masterKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        var selectedConnectionString = string.IsNullOrWhiteSpace(connectionString)
+            ? DefaultConnectionString
+            : connectionString;
+        var selectedRabbitMqUri = rabbitMqUri ?? new Uri(DefaultRabbitMqUri);
+        var selectedMasterKey = string.IsNullOrWhiteSpace(masterKey) ? DefaultMasterKey : masterKey;
+
+        var keysConnectionString = WithDatabaseSuffix(selectedConnectionString, "_keys");
+        var careConnectionString = WithDatabaseSuffix(selectedConnectionString, "_care");
+
+        await EnsureDatabaseExistsAsync(keysConnectionString, cancellationToken).ConfigureAwait(false);
+
+        var host = await StartPatientsHostAsync(selectedConnectionString, keysConnectionString, selectedMasterKey, selectedRabbitMqUri, cancellationToken)
+            .ConfigureAwait(false);
+
+        try
+        {
+            var care = await CareService.StartAsync(careConnectionString, keysConnectionString, selectedMasterKey, selectedRabbitMqUri, ExchangeName, cancellationToken)
+                .ConfigureAwait(false);
+            return new CryptoShreddingApplication(host, care, selectedConnectionString);
+        }
+        catch
+        {
+            await host.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            host.Dispose();
+            throw;
+        }
+    }
+
+    public Task<Result<OperationResponse>> RegisterPatientAsync(string name, DateOnly birthDate, CancellationToken cancellationToken = default) =>
+        SendAsync(new RegisterPatient(name, birthDate), cancellationToken);
+
+    /// <summary>
+    /// Records a weight. Refused once the patient was forgotten, even if a restored backup brought its
+    /// stream back: the key store will not create a new key for an erased patient.
+    /// </summary>
+    public Task<Result<OperationResponse>> RecordWeightAsync(Guid patientId, decimal kilograms, CancellationToken cancellationToken = default) =>
+        SendAsync(new RecordWeight(patientId, kilograms), cancellationToken);
+
+    public Task<Result<OperationResponse>> ForgetPatientAsync(Guid patientId, CancellationToken cancellationToken = default) =>
+        SendAsync(new ForgetPatient(patientId), cancellationToken);
+
+    /// <summary>
+    /// Rehydrates the patient from its stream; <see langword="null"/> when there is none. The fields
+    /// read as plaintext while the key exists and as their fallbacks once it is deleted.
+    /// </summary>
+    public async Task<PatientView?> FindPatientAsync(Guid patientId, CancellationToken cancellationToken = default)
+    {
+        using var scope = _host.Services.CreateScope();
+        var patient = await scope.ServiceProvider.GetRequiredService<IRepository<Patient, PatientId>>()
+            .GetByIdAsync(new PatientId(patientId), cancellationToken)
+            .ConfigureAwait(false);
+        return patient is null ? null : new PatientView(patientId, patient.Name, patient.BirthDate, patient.Kilograms);
+    }
+
+    /// <summary>
+    /// Reads the patient's events as Marten stored them, bypassing every deserializer: the marked
+    /// fields show up as ciphertext.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ReadStoredEventsAsync(Guid patientId, CancellationToken cancellationToken = default)
+    {
+        var connection = new NpgsqlConnection(_connectionString);
+        await using (connection.ConfigureAwait(false))
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            var command = new NpgsqlCommand("select data::text from public.mt_events where stream_id = @stream order by version", connection);
+            await using (command.ConfigureAwait(false))
+            {
+                command.Parameters.AddWithValue("stream", StreamKey(patientId));
+
+                var stored = new List<string>();
+                var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        stored.Add(reader.GetString(0));
+                    }
+                }
+
+                return stored;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the patient's care plan from the care context's store; <see langword="null"/> when there is none.
+    /// </summary>
+    public Task<CarePlanState?> FindCarePlanAsync(Guid patientId, CancellationToken cancellationToken = default) =>
+        _care.FindCarePlanAsync(patientId, cancellationToken);
+
+    /// <summary>
+    /// The id of the patient's stream in Marten's tables.
+    /// </summary>
+    public static string StreamKey(Guid patientId) => "patient/" + patientId;
+
+    public async ValueTask DisposeAsync()
+    {
+        await _care.DisposeAsync().ConfigureAwait(false);
+        await _host.StopAsync().ConfigureAwait(false);
+        _host.Dispose();
+    }
+
+    private static async Task<IHost> StartPatientsHostAsync(
+        string connectionString,
+        string keysConnectionString,
+        string masterKey,
+        Uri rabbitMqUri,
+        CancellationToken cancellationToken)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddThessera(options => options
+            .AddHandlersFrom(typeof(CryptoShreddingApplication).Assembly)
+            .AddDomainEventsFrom(typeof(Patient).Assembly)
+            .UseMartenEventStore(connectionString)
+            .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
+            .UseGdpr(keysConnectionString, masterKey, TombstoneRetention, subjectId => new ErasePatient(Guid.Parse(subjectId)))
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .CustomizeWolverine(wolverine =>
+            {
+                wolverine.Durability.Mode = DurabilityMode.Solo;
+                wolverine.ApplicationAssembly = typeof(CryptoShreddingApplication).Assembly;
+            }));
+
+        var host = builder.Build();
+        await host.StartAsync(cancellationToken).ConfigureAwait(false);
+        return host;
+    }
+
+    private static string WithDatabaseSuffix(string connectionString, string suffix)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        builder.Database += suffix;
+        return builder.ConnectionString;
+    }
+
+    private static async Task EnsureDatabaseExistsAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        var target = new NpgsqlConnectionStringBuilder(connectionString);
+        var databaseName = target.Database ?? throw new ArgumentException("The connection string names no database.", nameof(connectionString));
+        var maintenance = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres", Pooling = false };
+
+        var connection = new NpgsqlConnection(maintenance.ConnectionString);
+        await using (connection.ConfigureAwait(false))
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            var exists = new NpgsqlCommand("select 1 from pg_database where datname = @name", connection);
+            await using (exists.ConfigureAwait(false))
+            {
+                exists.Parameters.AddWithValue("name", databaseName);
+                if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
+                {
+                    return;
+                }
+            }
+
+            var create = new NpgsqlCommand($"create database \"{databaseName.Replace("\"", "\"\"", StringComparison.Ordinal)}\"", connection);
+            await using (create.ConfigureAwait(false))
+            {
+                await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<Result<TResult>> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
+        where TResult : notnull
+    {
+        using var scope = _host.Services.CreateScope();
+        var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+        return await sender.SendAsync(command, cancellationToken).ConfigureAwait(false);
+    }
+}

@@ -1,0 +1,185 @@
+using GaWeCodes.Thessera.Gdpr;
+using GaWeCodes.Thessera.Tests;
+using Npgsql;
+
+namespace CryptoShredding.Tests;
+
+[Collection(BrokerAndDatabaseCollection.Name)]
+public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, RabbitMqFixture rabbit)
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task RegisteringAPatient_StoresTheNameEncrypted_AndReadsItBackAsPlaintext()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Ada Lovelace");
+
+        var stored = await app.ReadStoredEventsAsync(patientId, TestContext.Current.CancellationToken);
+        var patient = await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(stored, data => data.Contains("Ada Lovelace", StringComparison.Ordinal));
+        Assert.Contains(stored, data => data.Contains("\"$pd\"", StringComparison.Ordinal));
+        Assert.NotNull(patient);
+        Assert.Equal("Ada Lovelace", patient.Name);
+        Assert.Equal(new DateOnly(1815, 12, 10), patient.BirthDate);
+    }
+
+    [Fact]
+    public async Task TheCareContext_ReadsTheEncryptedName_WithTheOwnersKeys()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Grace Hopper");
+
+        await WaitUntilAsync(async () => await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken) is not null, "the care context to open a care plan");
+
+        var carePlan = await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken);
+        Assert.Equal("Grace Hopper", carePlan!.PatientName);
+    }
+
+    [Fact]
+    public async Task ForgettingAPatient_RemovesTheStream_AndErasesTheCarePlan()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Hedy Lamarr");
+        await WaitUntilAsync(async () => await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken) is not null, "the care context to open a care plan");
+
+        Assert.True((await app.ForgetPatientAsync(patientId, TestContext.Current.CancellationToken)).IsSuccess);
+
+        await WaitUntilAsync(async () => await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken) is null, "the patient's stream to be removed");
+        await WaitUntilAsync(async () => await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken) is null, "the care context to erase its care plan");
+    }
+
+    [Fact]
+    public async Task ForgettingAnUnknownPatient_IsNotFound()
+    {
+        await using var app = await StartAsync();
+
+        var forgotten = await app.ForgetPatientAsync(Guid.NewGuid(), TestContext.Current.CancellationToken);
+
+        Assert.False(forgotten.IsSuccess);
+        Assert.Equal("patient.not_found", Assert.Single(forgotten.Failures).Code);
+    }
+
+    [Fact]
+    public async Task ARestoredBackup_ReadsAsFallbacks_RefusesNewWrites_AndIsRemovedAgainAtTheNextStart()
+    {
+        Guid patientId;
+        var backup = new NpgsqlConnection(postgres.ConnectionString);
+        await using (backup)
+        {
+            await using (var app = await StartAsync())
+            {
+                patientId = await RegisterAsync(app, "Katherine Johnson");
+                var streamKey = CryptoShreddingApplication.StreamKey(patientId);
+                Assert.True((await app.RecordWeightAsync(patientId, 61.5m, TestContext.Current.CancellationToken)).IsSuccess);
+                await WaitUntilAsync(async () => await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken) is not null, "the care context to open a care plan");
+
+                await backup.OpenAsync(TestContext.Current.CancellationToken);
+                await ExecuteAsync(backup, "create temp table backup_streams as select * from public.mt_streams where id = @stream", streamKey);
+                await ExecuteAsync(backup, "create temp table backup_events as select * from public.mt_events where stream_id = @stream", streamKey);
+
+                Assert.True((await app.ForgetPatientAsync(patientId, TestContext.Current.CancellationToken)).IsSuccess);
+                await WaitUntilAsync(async () => await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken) is null, "the patient's stream to be removed");
+
+                await ExecuteAsync(backup, "insert into public.mt_streams select * from backup_streams", streamKey);
+                await ExecuteAsync(backup, "insert into public.mt_events select * from backup_events", streamKey);
+
+                var restored = await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken);
+                Assert.NotNull(restored);
+                Assert.Equal("[erased]", restored.Name);
+                Assert.Equal(new DateOnly(1900, 1, 1), restored.BirthDate);
+                Assert.Equal(0m, restored.Kilograms);
+
+                await Assert.ThrowsAsync<DataSubjectErasedException>(() => app.RecordWeightAsync(patientId, 62m, TestContext.Current.CancellationToken));
+            }
+
+            await using (var restarted = await StartAsync())
+            {
+                await WaitUntilAsync(async () => await restarted.FindPatientAsync(patientId, TestContext.Current.CancellationToken) is null, "the erasure to be re-applied to the restored stream");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ForgettingAPatientRightAfterRegistering_LeavesNoCarePlan_AndParksNothingAboutIt()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Mary Jackson");
+        Assert.True((await app.ForgetPatientAsync(patientId, TestContext.Current.CancellationToken)).IsSuccess);
+
+        var laterPatientId = await RegisterAsync(app, "Dorothy Vaughan");
+        await WaitUntilAsync(async () => await app.FindCarePlanAsync(laterPatientId, TestContext.Current.CancellationToken) is not null, "the care context to open the later patient's care plan");
+        await WaitUntilAsync(async () => await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken) is null, "the patient's stream to be removed");
+
+        Assert.Null(await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken));
+        Assert.Equal(0L, await CountWolverineRowsMentioningAsync("wolverine_dead_letters", patientId));
+        Assert.Equal(0L, await CountWolverineRowsMentioningAsync("wolverine_outgoing_envelopes", patientId));
+    }
+
+    private async Task<CryptoShreddingApplication> StartAsync()
+    {
+        Assert.SkipUnless(postgres.Available, postgres.SkipReason);
+        Assert.SkipUnless(rabbit.Available, rabbit.SkipReason);
+        return await CryptoShreddingApplication.StartAsync(postgres.ConnectionString, rabbit.ConnectionUri, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<Guid> RegisterAsync(CryptoShreddingApplication app, string name)
+    {
+        var registered = await app.RegisterPatientAsync(name, new DateOnly(1815, 12, 10), TestContext.Current.CancellationToken);
+        Assert.True(registered.IsSuccess);
+        return registered.Value.Id;
+    }
+
+    private async Task<long> CountWolverineRowsMentioningAsync(string table, Guid patientId)
+    {
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+
+        var schemas = new List<string>();
+        await using (var find = new NpgsqlCommand("select table_schema from information_schema.tables where table_name = @table", connection))
+        {
+            find.Parameters.AddWithValue("table", table);
+            await using var reader = await find.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                schemas.Add(reader.GetString(0));
+            }
+        }
+
+        Assert.NotEmpty(schemas);
+
+        long count = 0;
+        foreach (var schema in schemas)
+        {
+            await using var command = new NpgsqlCommand($"select count(*) from \"{schema}\".\"{table}\" where position(convert_to(@id, 'UTF8') in body) > 0", connection);
+            command.Parameters.AddWithValue("id", patientId.ToString());
+            count += (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+        }
+
+        return count;
+    }
+
+    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, string streamKey)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("stream", streamKey);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition, string description)
+    {
+        var deadline = DateTimeOffset.UtcNow + Timeout;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (await condition())
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        }
+
+        Assert.Fail($"Timed out after {Timeout} waiting for {description}.");
+    }
+}

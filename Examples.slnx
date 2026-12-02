@@ -12,6 +12,9 @@
     <Project Path="Examples/Erasure/ErasureWithMessaging/ErasureWithMessaging.csproj" />
     <Project Path="Examples/Erasure/ErasureWithMessaging.Care/ErasureWithMessaging.Care.csproj" />
     <Project Path="Examples/Erasure/ErasureWithMessaging.Contracts/ErasureWithMessaging.Contracts.csproj" />
+    <Project Path="Examples/Erasure/CryptoShredding/CryptoShredding.csproj" />
+    <Project Path="Examples/Erasure/CryptoShredding.Care/CryptoShredding.Care.csproj" />
+    <Project Path="Examples/Erasure/CryptoShredding.Contracts/CryptoShredding.Contracts.csproj" />
   </Folder>
   <Folder Name="/Examples/Tests/">
     <Project Path="Examples/DomainOnly.Tests/DomainOnly.Tests.csproj" />
@@ -24,5 +27,6 @@
     <Project Path="Examples/MixedPersistence/MixedPersistenceWithMessaging.Tests/MixedPersistenceWithMessaging.Tests.csproj" />
     <Project Path="Examples/Erasure/Erasure.Tests/Erasure.Tests.csproj" />
     <Project Path="Examples/Erasure/ErasureWithMessaging.Tests/ErasureWithMessaging.Tests.csproj" />
+    <Project Path="Examples/Erasure/CryptoShredding.Tests/CryptoShredding.Tests.csproj" />
   </Folder>
 </Solution>

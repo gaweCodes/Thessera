@@ -1,0 +1,88 @@
+# CryptoShredding
+
+This example erases personal data that has to live in events. [Erasure](../Erasure/README.md) and
+[ErasureWithMessaging](../ErasureWithMessaging/README.md) delete what they store and keep the name
+out of every message. That is not always possible: an event store is append-only, its backups keep
+every event, and sometimes another service genuinely needs the name. Here the personal fields are
+encrypted with a key per patient, and forgetting the patient deletes the key, as decided in
+[ADR 0031](../../../docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md) and
+implemented by [`GaWeCodes.Thessera.Gdpr`](../../../src/GaWeCodes.Thessera.Gdpr/README.md).
+
+Three projects make up the example:
+
+- `CryptoShredding` is the **patients** context and the composition root that starts both services.
+  It keeps each `Patient` as a Marten event stream and owns the patients' keys.
+- `CryptoShredding.Care` is the **care** context: a service of its own, with its own database (the
+  patients database's name plus `_care`) and its own RabbitMQ queue. It keeps one `CarePlan` per
+  patient, keyed by the patient's id, holding the patient's name.
+- `CryptoShredding.Contracts` holds the integration events both share.
+
+The key store gets a database of its own as well, the patients database's name plus `_keys`. Both
+services run in one process only so the example starts with one command.
+
+## What is encrypted
+
+A property marked `[PersonalData]` is encrypted when its event or message is serialized, with the key
+of the data subject named by the `[DataSubject]` property of the same type:
+
+- `PatientRegistered` encrypts the name and the birth date.
+- `WeightRecorded` encrypts the weight.
+- `PatientRegisteredIntegrationEvent` encrypts the name before it crosses the broker.
+- `PatientErased` and `PatientErasedIntegrationEvent` carry the id only, so they can still be written
+  once the key is gone.
+
+"Show stored events" in the console menu prints the events as Marten stored them: every marked field
+is ciphertext. "Show patient" rehydrates the same events and shows plaintext, because the key still
+exists.
+
+## The receiving service
+
+The care context reads the encrypted name with the patients context's keys, through
+`UseGdprReadOnly`: it may read those keys but never create or delete one. It therefore starts only
+after the patients context, which creates the key store's schema.
+
+What the care context copies into its own store is its own plaintext copy, out of reach of the key.
+So it subscribes to `patients.patient-erased` too and erases its care plan, exactly as in
+ErasureWithMessaging. Its inbox, by contrast, only holds the encrypted message, and that becomes
+unreadable with the key. The care context caches a key for up to a minute, so it may still decrypt
+a late message within that minute after the erasure.
+
+## What forgetting a patient does
+
+"Forget patient" sends `ForgetPatient`, which hands the patient's id to `IDataSubjectEraser`. The
+eraser deletes the key, records a tombstone for the patient, and sends `ErasePatient`, which removes
+the stream through the repository and publishes `PatientErased`. From then on:
+
+- every copy of the patient's personal data that is still encrypted — in a backup, in an inbox, in a
+  dead letter — reads as its fallback: `[erased]` for the name, `1900-01-01` for the birth date, and
+  the type's default for a field without a fallback, so `0` for the weight;
+- writing personal data for the patient again throws `DataSubjectErasedException`, because the key
+  store refuses to create a new key for a tombstoned subject;
+- an integration event that was published but not yet sent when the patient was forgotten cannot be
+  encrypted any more, so it is dropped: Wolverine logs an error and discards it, it lands in no
+  dead-letter queue, and the care context never opens a care plan for the patient.
+
+## Restoring a backup
+
+Restoring an older backup of the event store brings the patient's stream back, but not its key.
+The stream reads as fallbacks, recording a weight on it throws, and at the next start the host
+re-applies every tombstone younger than `TombstoneRetention` by sending `ErasePatient` again, which
+removes the stream once more. Keep `TombstoneRetention` at least as long as the oldest backup you
+might restore. The key store is backed up on its own and never restored together with the data,
+because an older key store would bring the deleted keys back; restore it only when it is itself lost.
+
+## The master key
+
+The patients' keys are stored wrapped with a master key. The example ships a fixed development key
+in `CryptoShreddingApplication.DefaultMasterKey` so it starts without a secret store. Never use a key
+from source code anywhere else: whoever holds it and a copy of the key store can read every personal
+field. Set `THESSERA_EXAMPLE_MASTER_KEY` to try another one; both services must use the same key.
+
+## Running it
+
+Prerequisites: refresh `C:\temp\thessera-local-feed`, have PostgreSQL and RabbitMQ available, and
+optionally set `THESSERA_EXAMPLE_POSTGRES`, `THESSERA_EXAMPLE_RABBITMQ` and
+`THESSERA_EXAMPLE_MASTER_KEY`. The key store's and the care context's databases are created on
+startup if they are missing, so the PostgreSQL user needs the right to create one. Run with
+`dotnet run --project Examples\Erasure\CryptoShredding` and test with
+`dotnet test --project Examples\Erasure\CryptoShredding.Tests`.

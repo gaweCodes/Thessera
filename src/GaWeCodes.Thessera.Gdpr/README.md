@@ -42,6 +42,9 @@ Requires .NET 10 (`net10.0`) and PostgreSQL for the default key store. Brings
 
 ## Getting started
 
+The [CryptoShredding example](../../Examples/Erasure/CryptoShredding/README.md) wires all of the
+following into an owning and a receiving service.
+
 ### 1. Mark the personal fields and their subject
 
 ```csharp
@@ -139,7 +142,8 @@ public sealed class ForgetPatientHandler(IDataSubjectEraser eraser) : ICommandHa
 `EraseAsync` deletes the subject's key and writes its tombstone — the subject's id and the time of
 erasure — in one transaction of the key store, then sends the erase command. From that moment the
 subject's personal fields are ciphertext nobody can read, and writing new personal data for the
-subject is refused for as long as its tombstone is retained. Calling it twice is harmless.
+subject throws `DataSubjectErasedException` for as long as its tombstone is retained. Calling it
+twice is harmless.
 
 ### 5. Wire a receiving service
 
@@ -198,6 +202,12 @@ A host whose key store lacks the schema does not start.
   only by erasing the aggregate itself.
 - **Keys are cached for one minute per instance.** The instance that erases a subject forgets its
   key at once; another instance, or a receiving service, may still decrypt for up to that minute.
+- **An integration event not yet sent when its subject is erased is dropped.** A domain event is
+  mapped to its integration events, and they are serialized, only when the outbox relays it. If the
+  subject was erased in between, serializing throws `DataSubjectErasedException`; Wolverine retries
+  storing the outgoing message, then discards it and logs an error. It reaches no dead-letter queue,
+  and the domain event's projections and policies still run. The receiving service never sees data
+  it would only have to erase again.
 - **Each marked field costs** a key lookup — mostly a cache hit — and one cipher operation on
   every write and read. Types without marked fields pay nothing.
 
@@ -206,7 +216,8 @@ A host whose key store lacks the schema does not start.
 The PostgreSQL table is the default key store, not the only one. To keep keys in a KMS or an HSM,
 implement `IDataSubjectKeyStore` — keys *and* tombstones, because a key deleted without its
 tombstone cannot be re-applied after a restore — and pass it to the `UseGdpr` overload that takes a
-factory. A receiving service implements `IDataSubjectKeyReader` and passes it to
+factory. Its `GetOrCreateKey` throws `DataSubjectErasedException` for a subject with a tombstone. A
+receiving service implements `IDataSubjectKeyReader` and passes it to
 `UseGdprReadOnly`. Keys are 32 bytes; a key store that returns anything else stops the read with an
 error that names the subject.
 

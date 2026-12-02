@@ -23,12 +23,17 @@ it deleted: an aggregate is removed through its repository, domain-event policie
 erasure from one aggregate to the others, and dead letters expire, as decided in
 [ADR 0027](../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md),
 [ADR 0028](../docs/architecture/0028-domain-event-policies-turn-an-event-into-commands.md) and
-[ADR 0029](../docs/architecture/0029-dead-letters-expire.md).
+[ADR 0029](../docs/architecture/0029-dead-letters-expire.md). Where personal data has to live in
+events or cross the broker, it is crypto-shredded instead, as decided in
+[ADR 0031](../docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md).
 
 - [Erasure](Erasure/Erasure/README.md) erases a patient and its readings across the two stores of
   one host.
 - [ErasureWithMessaging](Erasure/ErasureWithMessaging/README.md) carries the erasure over RabbitMQ
   to a second service, which erases its own copy.
+- [CryptoShredding](Erasure/CryptoShredding/README.md) encrypts a patient's personal fields in its
+  events and in the integration event a second service reads, forgets the patient by deleting the
+  key, and removes the patient's stream again after a backup is restored.
 
 Every tier that defines a Thessera aggregate, including the MixedPersistence and Erasure examples, also
 references `GaWeCodes.Thessera.Analyzers` as a `PrivateAssets="all"` build-time dependency - it turns
@@ -47,8 +52,8 @@ store: list queries read a small in-memory read model, filled by an
 (`StateStoredReadModelRebuildRunner<TContext>` or `EventSourcedReadModelRebuildRunner`). It is
 rebuilt at startup, after every successful mutation and on demand from the console menu. The two
 MixedPersistence examples rebuild one read model per aggregate, each through its own store's runner.
-The Erasure examples rebuild theirs at startup only; from then on their projections keep them
-current, erasures included.
+The Erasure and ErasureWithMessaging examples rebuild theirs at startup only; from then on their
+projections keep them current, erasures included. CryptoShredding keeps no read model.
 
 Build tiers 2-6, the MixedPersistence and the Erasure examples only after refreshing the local package feed:
 
@@ -64,5 +69,5 @@ match if they differ. A stale value fails restore with `NU1102` once the feed no
 old version, rather than silently building against the wrong one.
 
 Docker is required for tiers 3-6, the MixedPersistence and the Erasure examples because those
-examples run against real PostgreSQL containers in tests, and tiers 5-6, MixedPersistenceWithMessaging
-and ErasureWithMessaging also need RabbitMQ.
+examples run against real PostgreSQL containers in tests, and tiers 5-6, MixedPersistenceWithMessaging,
+ErasureWithMessaging and CryptoShredding also need RabbitMQ.

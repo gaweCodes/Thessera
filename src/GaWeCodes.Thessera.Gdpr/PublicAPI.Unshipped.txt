@@ -1,4 +1,8 @@
 #nullable enable
+GaWeCodes.Thessera.Gdpr.DataSubjectErasedException
+GaWeCodes.Thessera.Gdpr.DataSubjectErasedException.DataSubjectErasedException() -> void
+GaWeCodes.Thessera.Gdpr.DataSubjectErasedException.DataSubjectErasedException(string! message) -> void
+GaWeCodes.Thessera.Gdpr.DataSubjectErasedException.DataSubjectErasedException(string! message, System.Exception! innerException) -> void
 GaWeCodes.Thessera.Gdpr.DataSubjectTombstone
 GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.<Clone>$() -> GaWeCodes.Thessera.Gdpr.DataSubjectTombstone!
 GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.DataSubjectTombstone(string! SubjectId, System.DateTimeOffset ErasedAt) -> void
