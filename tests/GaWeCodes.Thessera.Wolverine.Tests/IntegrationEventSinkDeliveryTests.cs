@@ -102,6 +102,7 @@ public sealed class IntegrationEventSinkDeliveryTests
                 options.CodeGeneration.AlwaysUseServiceLocationFor<IIntegrationEventPublisher>();
                 options.CodeGeneration.AlwaysUseServiceLocationFor<IIntegrationEventSinkFactory>();
                 options.CodeGeneration.AlwaysUseServiceLocationFor<ProjectionRunner>();
+                options.CodeGeneration.AlwaysUseServiceLocationFor<PolicyRunner>();
                 options.CodeGeneration.AlwaysUseServiceLocationFor<ISender>();
                 options.PublishMessage<DomainEventEnvelope>().ToLocalQueue("sink-probe-domain-events").BufferedInMemory();
                 options.PublishMessage<ProjectionEnvelope>().ToLocalQueue("sink-probe-projections").BufferedInMemory();
