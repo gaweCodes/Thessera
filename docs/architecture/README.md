@@ -168,6 +168,10 @@ What the picture is trying to make obvious:
 - [0030 — Integration events dead-letter into the message store, not the broker](0030-integration-events-dead-letter-into-the-message-store.md).
   Why a subscriber queue dead-letters into Wolverine's storage, where expiry and the health check
   reach it, and why a queue declared by an earlier version has to be recreated once.
+- [0031 — Personal data that must live in events is crypto-shredded](0031-personal-data-in-events-is-crypto-shredded.md).
+  How a dedicated package encrypts marked fields per data subject and turns erasure into a key
+  deletion, for the aggregates whose event-sourced state is itself personal, and why erasures are
+  re-applied at every start.
 
 ### How the repository is kept honest
 
