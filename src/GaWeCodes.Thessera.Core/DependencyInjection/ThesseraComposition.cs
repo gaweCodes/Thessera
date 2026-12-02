@@ -147,6 +147,7 @@ internal static class ThesseraComposition
         options.AddPipelineBehavior(typeof(UnitOfWorkBehavior<,>), ThesseraOptions.UnitOfWorkBehaviorOrder);
 
         services.TryAddScoped<ProjectionRunner>();
+        services.TryAddScoped<PolicyRunner>();
         services.TryAddScoped<MapperRunner>();
         services.TryAddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();
         services.TryAddScoped<IUnitOfWork, NullUnitOfWork>();

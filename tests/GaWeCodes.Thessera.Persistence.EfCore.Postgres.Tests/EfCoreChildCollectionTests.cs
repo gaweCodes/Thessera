@@ -56,6 +56,44 @@ public sealed class EfCoreChildCollectionTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task RemovedAggregate_TakesItsChildrenAndGrandchildrenWithIt()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync();
+        var id = new CartId(Guid.NewGuid());
+        var lineId = default(CartLineId);
+
+        await MutateCartAsync(host, id, cart =>
+        {
+            lineId = cart.AddLine("salt");
+            cart.Tag(lineId, "spice");
+        });
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var cart = await LoadCartAsync(scope, id);
+
+            cart.Discard();
+            await scope.ServiceProvider.GetRequiredService<IRepository<Cart, CartId>>()
+                .RemoveAsync(cart, TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>()
+                .CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(
+            0,
+            await CountAsync(host, $"select count(*)::int as \"Value\" from cart_lines where cart_id = {id.Value}"));
+        Assert.Equal(0, await CountTagsAsync(host, lineId));
+
+        using var verification = host.Services.CreateScope();
+        Assert.Null(await verification.ServiceProvider.GetRequiredService<IRepository<Cart, CartId>>()
+            .GetByIdAsync(id, TestContext.Current.CancellationToken));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task ChildRaisedChange_RoundTripsThroughTheOwnedGraph()
     {
         Assert.SkipUnless(fixture.Available, fixture.SkipReason);

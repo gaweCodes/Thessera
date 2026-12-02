@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GaWeCodes.Thessera.Domain" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="GaWeCodes.Thessera.Application" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="GaWeCodes.Thessera.Core" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="GaWeCodes.Thessera.Wolverine" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="GaWeCodes.Thessera.Persistence.EfCore.Postgres" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="GaWeCodes.Thessera.Messaging.RabbitMq" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="GaWeCodes.Thessera.Analyzers" Version="[$(ThesseraVersion)]" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ErasureWithMessaging.Contracts\ErasureWithMessaging.Contracts.csproj" />
+  </ItemGroup>
+</Project>

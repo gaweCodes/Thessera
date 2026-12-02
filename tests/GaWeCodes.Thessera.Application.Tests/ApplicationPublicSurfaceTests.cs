@@ -18,6 +18,7 @@ public sealed class ApplicationPublicSurfaceTests
         "GaWeCodes.Thessera.Application.Cqrs.RequestPipeline`1",
         "GaWeCodes.Thessera.Application.Cqrs.RequestPipelineContinuation`1",
         "GaWeCodes.Thessera.Application.DomainEvents.DomainEventMetadata",
+        "GaWeCodes.Thessera.Application.DomainEvents.IDomainEventPolicy`1",
         "GaWeCodes.Thessera.Application.DomainEvents.IProjectionHandler`1",
         "GaWeCodes.Thessera.Application.IntegrationEvents.IIntegrationEvent",
         "GaWeCodes.Thessera.Application.IntegrationEvents.IIntegrationEventMapper`1",

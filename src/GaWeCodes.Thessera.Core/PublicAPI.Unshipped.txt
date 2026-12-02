@@ -1,1 +1,18 @@
 #nullable enable
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.<Clone>$() -> GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope!
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.Deconstruct(out GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! Event) -> void
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.Equals(GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope? other) -> bool
+override GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.Equals(object? obj) -> bool
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.Event.get -> GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope!
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.Event.init -> void
+override GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.GetHashCode() -> int
+static GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.operator !=(GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope? left, GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope? right) -> bool
+static GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.operator ==(GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope? left, GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope? right) -> bool
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.PolicyEnvelope(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! Event) -> void
+override GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope.ToString() -> string!
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner.PolicyRunner(System.IServiceProvider! serviceProvider) -> void
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner.RunAsync(GaWeCodes.Thessera.Domain.Events.IDomainEvent! domainEvent, GaWeCodes.Thessera.Application.DomainEvents.DomainEventMetadata! metadata, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Core.Persistence.AggregateTracker<TEntry>.IsRemoved(TEntry! entry) -> bool
+GaWeCodes.Thessera.Core.Persistence.AggregateTracker<TEntry>.MarkRemoved(GaWeCodes.Thessera.Domain.Events.IDomainEventOwner! aggregate) -> void

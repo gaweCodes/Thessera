@@ -8,6 +8,10 @@
     <Project Path="Examples/EventSourcedWithMessaging/EventSourcedWithMessaging.csproj" />
     <Project Path="Examples/MixedPersistence/MixedPersistence/MixedPersistence.csproj" />
     <Project Path="Examples/MixedPersistence/MixedPersistenceWithMessaging/MixedPersistenceWithMessaging.csproj" />
+    <Project Path="Examples/Erasure/Erasure/Erasure.csproj" />
+    <Project Path="Examples/Erasure/ErasureWithMessaging/ErasureWithMessaging.csproj" />
+    <Project Path="Examples/Erasure/ErasureWithMessaging.Care/ErasureWithMessaging.Care.csproj" />
+    <Project Path="Examples/Erasure/ErasureWithMessaging.Contracts/ErasureWithMessaging.Contracts.csproj" />
   </Folder>
   <Folder Name="/Examples/Tests/">
     <Project Path="Examples/DomainOnly.Tests/DomainOnly.Tests.csproj" />
@@ -18,5 +22,7 @@
     <Project Path="Examples/EventSourcedWithMessaging.Tests/EventSourcedWithMessaging.Tests.csproj" />
     <Project Path="Examples/MixedPersistence/MixedPersistence.Tests/MixedPersistence.Tests.csproj" />
     <Project Path="Examples/MixedPersistence/MixedPersistenceWithMessaging.Tests/MixedPersistenceWithMessaging.Tests.csproj" />
+    <Project Path="Examples/Erasure/Erasure.Tests/Erasure.Tests.csproj" />
+    <Project Path="Examples/Erasure/ErasureWithMessaging.Tests/ErasureWithMessaging.Tests.csproj" />
   </Folder>
 </Solution>

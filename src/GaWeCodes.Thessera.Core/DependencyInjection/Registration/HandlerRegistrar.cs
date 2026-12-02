@@ -21,6 +21,7 @@ internal sealed class HandlerRegistrar(IServiceCollection services, PipelineBeha
     private static readonly Type[] MultiHandlerInterfaceDefinitions =
     [
         typeof(IProjectionHandler<>),
+        typeof(IDomainEventPolicy<>),
         typeof(IIntegrationEventMapper<>),
         typeof(IReadModelRebuilder<,>),
     ];

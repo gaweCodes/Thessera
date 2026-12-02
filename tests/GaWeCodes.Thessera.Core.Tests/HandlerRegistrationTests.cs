@@ -10,7 +10,7 @@ namespace GaWeCodes.Thessera.Tests;
 public sealed class HandlerRegistrationTests
 {
     [Fact]
-    public void AddHandlersFrom_RegistersCommandQueryProjectionHandlersAndMappers()
+    public void AddHandlersFrom_RegistersCommandQueryProjectionHandlersMappersAndPolicies()
     {
         using var provider = BuildProvider(handlerScans: 1);
 
@@ -18,6 +18,15 @@ public sealed class HandlerRegistrationTests
         Assert.Single(provider.GetServices<IQueryHandler<RegistrationQuery, int>>());
         Assert.Single(provider.GetServices<IProjectionHandler<RegistrationEvent>>());
         Assert.Contains(provider.GetServices<IIntegrationEventMapper<RegistrationEvent>>(), mapper => mapper is RegistrationMapper);
+        Assert.IsType<RegistrationPolicy>(Assert.Single(provider.GetServices<IDomainEventPolicy<RegistrationEvent>>()));
+    }
+
+    [Fact]
+    public void AddHandlersFrom_CalledTwiceForSameAssembly_DoesNotDuplicatePolicies()
+    {
+        using var provider = BuildProvider(handlerScans: 2);
+
+        Assert.Single(provider.GetServices<IDomainEventPolicy<RegistrationEvent>>());
     }
 
     [Fact]

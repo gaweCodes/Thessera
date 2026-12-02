@@ -17,6 +17,12 @@ internal sealed class EfCoreUnitOfWork<TContext>(
 
         foreach (var entry in entries)
         {
+            if (tracker.IsRemoved(entry))
+            {
+                outbox.DbContext.Remove(entry.PersistedState);
+                continue;
+            }
+
             var tracked = outbox.DbContext.Entry(entry.PersistedState);
 
             AggregateStateGraph.Reconcile(tracked, entry.StateOwner.State);

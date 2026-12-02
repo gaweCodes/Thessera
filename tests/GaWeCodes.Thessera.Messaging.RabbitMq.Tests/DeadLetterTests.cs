@@ -3,7 +3,9 @@ using DeadLetterFixture;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Npgsql;
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 using Wolverine;
 using Wolverine.RabbitMQ;
 
@@ -12,7 +14,7 @@ namespace GaWeCodes.Thessera.Tests;
 [Collection(BrokerAndDatabaseCollectionDefinition.Name)]
 public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture rabbit)
 {
-    private const string DeadLetterQueueName = "wolverine-dead-letter-queue";
+    private const string NativeDeadLetterQueueName = "wolverine-dead-letter-queue";
 
     private const int ExpectedAttempts = 4;
 
@@ -36,7 +38,7 @@ public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture 
             .PublishAsync(new AlwaysFailsIntegrationEvent(name));
 
         var deadLettered = await WaitForDeadLetterAsync(name, recorder);
-        Assert.Contains(name, deadLettered, StringComparison.Ordinal);
+        Assert.Contains(name, deadLettered.Body, StringComparison.Ordinal);
 
         Assert.True(
             recorder.Attempts >= ExpectedAttempts,
@@ -63,9 +65,41 @@ public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture 
             .PublishAsync(new AlwaysInvalidIntegrationEvent(name));
 
         var deadLettered = await WaitForDeadLetterAsync(name, recorder);
-        Assert.Contains(name, deadLettered, StringComparison.Ordinal);
+        Assert.Contains(name, deadLettered.Body, StringComparison.Ordinal);
 
         Assert.Equal(1, recorder.Names.Count(recorded => recorded == name));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ADeadLetteredIntegrationEvent_LandsInTheMessageStoreWithAnExpiry_AndNotInTheBroker()
+    {
+        Assert.SkipUnless(postgres.Available, postgres.SkipReason);
+        Assert.SkipUnless(rabbit.Available, rabbit.SkipReason);
+
+        var recorder = new AttemptRecorder();
+        var exchangeName = TestMessaging.UniqueExchangeName("dead-letter-storage-probe");
+        using var host = await StartHostAsync(recorder, TestMessaging.UniqueQueueName("dead-letter-storage-probe"), exchangeName);
+        using var upstream = await StartUpstreamPublisherAsync(exchangeName);
+        var name = Guid.NewGuid().ToString();
+        var publishedAt = DateTimeOffset.UtcNow;
+
+        await upstream.Services.GetRequiredService<IMessageBus>()
+            .PublishAsync(new AlwaysInvalidIntegrationEvent(name));
+
+        var deadLettered = await WaitForDeadLetterAsync(name, recorder);
+
+        Assert.NotNull(deadLettered.Expires);
+        Assert.InRange(
+            deadLettered.Expires.Value,
+            publishedAt.AddDays(30).AddMinutes(-5),
+            DateTimeOffset.UtcNow.AddDays(30).AddMinutes(5));
+
+        Assert.False(
+            await IsInTheNativeDeadLetterQueueAsync(name),
+            "A dead-lettered integration event must sit in the message store, where it expires and the "
+            + "dead-letter health check counts it, not in the broker's own dead letter queue, which neither reaches.");
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -89,7 +123,7 @@ public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture 
         while (DateTime.UtcNow < deadline)
         {
             Assert.False(
-                await IsInTheDeadLetterQueueAsync(name),
+                await IsInTheDeadLetterStorageAsync(name),
                 "A transient failure must stay on the queue for redelivery instead of being dead-lettered: "
                 + "a database failover outlasts any cooldown ladder, and the 7-day "
                 + "idempotency window is what makes the redelivery safe.");
@@ -105,15 +139,15 @@ public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    private async Task<string> WaitForDeadLetterAsync(string name, AttemptRecorder recorder)
+    private async Task<DeadLetterRow> WaitForDeadLetterAsync(string name, AttemptRecorder recorder)
     {
         var deadline = DateTime.UtcNow + Timeout;
         while (true)
         {
-            var body = await FindInTheDeadLetterQueueAsync(name);
-            if (body is not null)
+            var row = await FindInTheDeadLetterStorageAsync(name);
+            if (row is not null)
             {
-                return body;
+                return row;
             }
 
             Assert.True(
@@ -124,29 +158,69 @@ public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture 
         }
     }
 
-    private async Task<bool> IsInTheDeadLetterQueueAsync(string name) =>
-        await FindInTheDeadLetterQueueAsync(name) is not null;
+    private async Task<bool> IsInTheDeadLetterStorageAsync(string name) =>
+        await FindInTheDeadLetterStorageAsync(name) is not null;
 
-    private async Task<string?> FindInTheDeadLetterQueueAsync(string name)
+    private async Task<DeadLetterRow?> FindInTheDeadLetterStorageAsync(string name)
     {
-        const int maxMessagesToInspect = 10_000;
+        var dataSource = NpgsqlDataSource.Create(postgres.ConnectionString);
 
+        await using (dataSource)
+        {
+            var command = dataSource.CreateCommand(
+                "select body, expires from wolverine_dead_letters "
+                + "where position(convert_to($1, 'UTF8') in body) > 0");
+            command.Parameters.AddWithValue(name);
+
+            await using (command)
+            {
+                var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+                await using (reader)
+                {
+                    if (!await reader.ReadAsync(TestContext.Current.CancellationToken))
+                    {
+                        return null;
+                    }
+
+                    var expires = await reader.IsDBNullAsync(1, TestContext.Current.CancellationToken)
+                        ? (DateTimeOffset?)null
+                        : await reader.GetFieldValueAsync<DateTimeOffset>(1, TestContext.Current.CancellationToken);
+
+                    return new DeadLetterRow(
+                        Encoding.UTF8.GetString(await reader.GetFieldValueAsync<byte[]>(0, TestContext.Current.CancellationToken)),
+                        expires);
+                }
+            }
+        }
+    }
+
+    private async Task<bool> IsInTheNativeDeadLetterQueueAsync(string name)
+    {
         var factory = new ConnectionFactory { Uri = rabbit.ConnectionUri };
         await using var connection = await factory.CreateConnectionAsync(TestContext.Current.CancellationToken);
         await using var channel = await connection.CreateChannelAsync(
             cancellationToken: TestContext.Current.CancellationToken);
 
         var inspected = new List<ulong>();
-        string? found = null;
+        var found = false;
 
         try
         {
-            for (var read = 0; read < maxMessagesToInspect; read++)
+            for (var read = 0; read < 10_000; read++)
             {
-                var message = await channel.BasicGetAsync(
-                    DeadLetterQueueName,
-                    autoAck: false,
-                    TestContext.Current.CancellationToken);
+                BasicGetResult? message;
+                try
+                {
+                    message = await channel.BasicGetAsync(
+                        NativeDeadLetterQueueName,
+                        autoAck: false,
+                        TestContext.Current.CancellationToken);
+                }
+                catch (OperationInterruptedException)
+                {
+                    return false;
+                }
 
                 if (message is null)
                 {
@@ -155,29 +229,32 @@ public sealed class DeadLetterTests(PostgreSqlFixture postgres, RabbitMqFixture 
 
                 inspected.Add(message.DeliveryTag);
 
-                var body = Encoding.UTF8.GetString(message.Body.Span);
-                if (body.Contains(name, StringComparison.Ordinal))
+                if (Encoding.UTF8.GetString(message.Body.Span).Contains(name, StringComparison.Ordinal))
                 {
-                    found = body;
+                    found = true;
                     break;
                 }
             }
         }
         finally
         {
-            foreach (var deliveryTag in inspected)
+            if (channel.IsOpen)
             {
-                await channel.BasicNackAsync(
-                    deliveryTag,
-                    multiple: false,
-                    requeue: true,
-                    TestContext.Current.CancellationToken);
+                foreach (var deliveryTag in inspected)
+                {
+                    await channel.BasicNackAsync(
+                        deliveryTag,
+                        multiple: false,
+                        requeue: true,
+                        TestContext.Current.CancellationToken);
+                }
             }
         }
 
         return found;
     }
 
+    private sealed record DeadLetterRow(string Body, DateTimeOffset? Expires);
     private async Task<IHost> StartHostAsync(AttemptRecorder recorder, string queueName, string exchangeName) =>
         await Host.CreateDefaultBuilder()
             .ConfigureServices(services =>

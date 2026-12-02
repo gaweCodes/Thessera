@@ -88,16 +88,57 @@ public sealed class IntegrationEventDurabilityTests(PostgreSqlFixture postgres, 
     }
 
     [Fact]
-    public async Task TheDeadLetterQueue_IsDeclaredAsAQuorumQueue()
+    public async Task TheSubscriberQueue_DeadLettersIntoTheMessageStoreRatherThanTheBroker()
     {
         Assert.SkipUnless(postgres.Available, postgres.SkipReason);
         Assert.SkipUnless(rabbit.Available, rabbit.SkipReason);
 
         using var host = await StartHostAsync();
 
-        AssertQueueIsQuorum(host, "wolverine-dead-letter-queue");
+        var queue = Assert.Single(
+            host.Services.GetRequiredService<IWolverineRuntime>().Options.Transports
+                .OfType<RabbitMqTransport>()
+                .Single()
+                .Queues,
+            candidate => candidate.QueueName == _subscriberQueueName);
+
+        Assert.Equal(DeadLetterStorageMode.Durable, queue.DeadLetterStorage);
+        Assert.DoesNotContain("x-dead-letter-exchange", queue.Arguments.Keys);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ASubscriberQueueDeclaredForNativeDeadLettering_StopsTheHostNamingTheArgument()
+    {
+        Assert.SkipUnless(postgres.Available, postgres.SkipReason);
+        Assert.SkipUnless(rabbit.Available, rabbit.SkipReason);
+
+        await using (var connection = await OpenConnectionAsync())
+        {
+            await using var channel = await connection.CreateChannelAsync(
+                cancellationToken: TestContext.Current.CancellationToken);
+
+            await channel.QueueDeclareAsync(
+                _subscriberQueueName,
+                durable: true,
+                exclusive: false,
+                autoDelete: false,
+                arguments: new Dictionary<string, object?>
+                {
+                    ["x-queue-type"] = "quorum",
+                    ["x-dead-letter-exchange"] = "wolverine-dead-letter-queue",
+                },
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        using var host = BuildHost();
+
+        var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(_subscriberQueueName, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("x-dead-letter-exchange", exception.Message, StringComparison.Ordinal);
     }
 
     private static void AssertQueueIsQuorum(IHost host, string queueName)
@@ -140,8 +181,15 @@ public sealed class IntegrationEventDurabilityTests(PostgreSqlFixture postgres, 
         return await factory.CreateConnectionAsync(TestContext.Current.CancellationToken);
     }
 
-    private async Task<IHost> StartHostAsync() =>
-        await Host.CreateDefaultBuilder()
+    private async Task<IHost> StartHostAsync()
+    {
+        var host = BuildHost();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        return host;
+    }
+
+    private IHost BuildHost() =>
+        Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
                 services.AddSingleton<AttemptRecorder>();
@@ -159,7 +207,7 @@ public sealed class IntegrationEventDurabilityTests(PostgreSqlFixture postgres, 
                 });
             })
             .UseWolverine(options => options.Durability.Mode = DurabilityMode.Solo)
-            .StartAsync(TestContext.Current.CancellationToken);
+            .Build();
 }
 
 [IntegrationEventTopic("probe.durability")]

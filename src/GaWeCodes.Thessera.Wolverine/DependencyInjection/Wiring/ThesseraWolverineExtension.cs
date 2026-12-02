@@ -5,7 +5,9 @@ using Wolverine;
 
 namespace GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring;
 
-internal sealed class ThesseraWolverineExtension(IWiringSnapshot wiring) : IWolverineExtension
+internal sealed class ThesseraWolverineExtension(
+    IWiringSnapshot wiring,
+    IEnumerable<ActivatedWolverineRuntime> activations) : IWolverineExtension
 {
     public void Configure(WolverineOptions options)
     {
@@ -14,6 +16,12 @@ internal sealed class ThesseraWolverineExtension(IWiringSnapshot wiring) : IWolv
         if (wiring.PersistenceSelected)
         {
             options.ApplyThesseraIdempotencyWindow();
+
+            if (!activations.Any())
+            {
+                options.ApplyThesseraDeadLetterExpiry();
+            }
+
             options.ApplyThesseraMessageStorageProvisioning(wiring.ProvisionsInfrastructure);
             options.ApplyThesseraDomainEventRouting();
         }

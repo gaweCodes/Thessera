@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Wolverine.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
 
@@ -95,7 +96,8 @@ public sealed class WolverineRuntimeActivator : IRuntimeActivator
     /// </exception>
     /// <remarks>
     /// Called by the composition root, once, at the end of <c>AddThessera</c>. Customizations run
-    /// last on purpose, so a host can override what the family set up.
+    /// last on purpose, so a host can override what the family set up — the dead-letter retention
+    /// among it.
     /// </remarks>
     public void Activate(IHostApplicationBuilder builder, IWiringSnapshot wiring)
     {
@@ -109,10 +111,17 @@ public sealed class WolverineRuntimeActivator : IRuntimeActivator
                 durability.Configure(options);
             }
 
+            if (wiring.PersistenceSelected)
+            {
+                options.ApplyThesseraDeadLetterExpiry();
+            }
+
             foreach (var customize in _customizations)
             {
                 customize(options);
             }
         });
+
+        builder.Services.AddSingleton(new ActivatedWolverineRuntime());
     }
 }

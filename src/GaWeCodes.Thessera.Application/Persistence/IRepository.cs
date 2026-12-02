@@ -4,12 +4,12 @@ using GaWeCodes.Thessera.Domain.Entities;
 namespace GaWeCodes.Thessera.Application.Persistence;
 
 /// <summary>
-/// Loads and adds aggregates. The only way an application layer reaches one.
+/// Loads, adds and removes aggregates. The only way an application layer reaches one.
 /// </summary>
 /// <typeparam name="TAggregate">The aggregate type this repository serves.</typeparam>
 /// <typeparam name="TKey">The aggregate's typed identity.</typeparam>
 /// <remarks>
-/// Deliberately narrow: two methods, and no query surface. Everything else an aggregate needs is a
+/// Deliberately narrow: three methods, and no query surface. Everything else an aggregate needs is a
 /// method on the aggregate, and anything that reads across many of them is a query against a read
 /// model rather than a repository call.
 /// <para>
@@ -47,4 +47,20 @@ public interface IRepository<TAggregate, TKey>
     /// unit of work commits at the end of the command.
     /// </remarks>
     Task AddAsync(TAggregate aggregate, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks an aggregate loaded or added in this scope for removal when the unit of work commits.
+    /// </summary>
+    /// <param name="aggregate">The aggregate to remove.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>A task that completes once the aggregate is marked.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The aggregate was not loaded or added in this scope, or it has raised no domain event to
+    /// announce its removal.
+    /// </exception>
+    /// <remarks>
+    /// The events the aggregate raised are still published at commit, in the same transaction as the
+    /// removal. On an event store the whole stream is deleted, history included.
+    /// </remarks>
+    Task RemoveAsync(TAggregate aggregate, CancellationToken cancellationToken);
 }

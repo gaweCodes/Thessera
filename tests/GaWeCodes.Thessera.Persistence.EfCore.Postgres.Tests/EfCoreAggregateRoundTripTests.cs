@@ -68,6 +68,64 @@ public sealed class EfCoreAggregateRoundTripTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task Remove_DeletesTheRow()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync();
+        var id = Guid.NewGuid();
+        await SendAsync(host, new StartFlushProbe(id));
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var probe = await LoadAsync(scope, id);
+
+            probe.Remove();
+            await scope.ServiceProvider.GetRequiredService<IRepository<FlushProbe, FlushProbeId>>()
+                .RemoveAsync(probe, TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>()
+                .CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var verification = host.Services.CreateScope();
+        var repository = verification.ServiceProvider.GetRequiredService<IRepository<FlushProbe, FlushProbeId>>();
+
+        Assert.Null(await repository.GetByIdAsync(new FlushProbeId(id), TestContext.Current.CancellationToken));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ARemovalThatRacesAConcurrentChange_FailsAsAConflict()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync();
+        var id = Guid.NewGuid();
+        await SendAsync(host, new StartFlushProbe(id));
+
+        using var change = host.Services.CreateScope();
+        using var removal = host.Services.CreateScope();
+
+        var changed = await LoadAsync(change, id);
+        var removed = await LoadAsync(removal, id);
+
+        changed.Rename("changed");
+        await change.ServiceProvider.GetRequiredService<IUnitOfWork>()
+            .CommitAsync(TestContext.Current.CancellationToken);
+
+        removed.Remove();
+        await removal.ServiceProvider.GetRequiredService<IRepository<FlushProbe, FlushProbeId>>()
+            .RemoveAsync(removed, TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+            () => removal.ServiceProvider.GetRequiredService<IUnitOfWork>()
+                .CommitAsync(TestContext.Current.CancellationToken));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task MissingAggregate_ReturnsNull()
     {
         Assert.SkipUnless(fixture.Available, fixture.SkipReason);

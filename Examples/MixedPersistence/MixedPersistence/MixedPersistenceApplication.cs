@@ -23,7 +23,7 @@ namespace MixedPersistence;
 /// </summary>
 public sealed class MixedPersistenceApplication : IAsyncDisposable
 {
-    public const string DefaultConnectionString = "Host=localhost;Port=5432;Database=thessera_mixed_persistence_example;Username=postgres;******";
+    public const string DefaultConnectionString = "Host=localhost;Port=5432;Database=thessera_mixed_persistence_example;Username=postgres;Password=postgres";
     public const string ReadingStreamKeyPrefix = "reading/";
 
     private readonly IHost _host;

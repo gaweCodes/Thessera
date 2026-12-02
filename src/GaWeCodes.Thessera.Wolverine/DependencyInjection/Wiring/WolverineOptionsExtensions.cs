@@ -20,9 +20,13 @@ internal static class WolverineOptionsExtensions
 
     public const string ProjectionLocalQueueName = "thessera-projections";
 
+    public const string PolicyLocalQueueName = "thessera-policies";
+
     public const PartitionSlots DomainEventPartitionSlots = PartitionSlots.Five;
 
     public static readonly TimeSpan IdempotencyWindow = TimeSpan.FromDays(7);
+
+    public static readonly TimeSpan DeadLetterRetention = TimeSpan.FromDays(30);
 
     public static readonly TimeSpan[] TransientRetryCooldowns =
     [
@@ -44,6 +48,16 @@ internal static class WolverineOptionsExtensions
         ArgumentNullException.ThrowIfNull(options);
 
         options.Durability.KeepAfterMessageHandling = IdempotencyWindow;
+
+        return options;
+    }
+
+    public static WolverineOptions ApplyThesseraDeadLetterExpiry(this WolverineOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        options.Durability.DeadLetterQueueExpirationEnabled = true;
+        options.Durability.DeadLetterQueueExpiration = DeadLetterRetention;
 
         return options;
     }
@@ -70,11 +84,13 @@ internal static class WolverineOptionsExtensions
         options.CodeGeneration.AlwaysUseServiceLocationFor<IIntegrationEventPublisher>();
         options.CodeGeneration.AlwaysUseServiceLocationFor<IIntegrationEventSinkFactory>();
         options.CodeGeneration.AlwaysUseServiceLocationFor<ProjectionRunner>();
+        options.CodeGeneration.AlwaysUseServiceLocationFor<PolicyRunner>();
 
         options.CodeGeneration.AlwaysUseServiceLocationFor<ISender>();
 
         options.MessagePartitioning.ByMessage<DomainEventEnvelope>(PartitionKeyFor);
         options.MessagePartitioning.ByMessage<ProjectionEnvelope>(projection => PartitionKeyFor(projection.Event));
+        options.MessagePartitioning.ByMessage<PolicyEnvelope>(policy => PartitionKeyFor(policy.Event));
 
         options.PublishMessage<DomainEventEnvelope>()
             .ToLocalQueue(DomainEventLocalQueueName)
@@ -83,6 +99,11 @@ internal static class WolverineOptionsExtensions
 
         options.PublishMessage<ProjectionEnvelope>()
             .ToLocalQueue(ProjectionLocalQueueName)
+            .PartitionProcessingByGroupId(DomainEventPartitionSlots)
+            .UseDurableInbox();
+
+        options.PublishMessage<PolicyEnvelope>()
+            .ToLocalQueue(PolicyLocalQueueName)
             .PartitionProcessingByGroupId(DomainEventPartitionSlots)
             .UseDurableInbox();
 

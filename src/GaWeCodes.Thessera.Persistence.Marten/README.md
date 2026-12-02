@@ -96,6 +96,12 @@ Your handlers now resolve `IRepository<Reading, ReadingId>` and never touch a se
 fetches the stream and replays it, and the unit of work appends and commits once per command, with
 the domain events landing in the outbox in the same transaction.
 
+An aggregate passed to `RemoveAsync` has its whole stream tombstoned in that same commit — every
+event of it is deleted, not marked archived. The event it raised to announce the removal is not
+appended to the stream it is about to delete; it goes to the outbox only. A command that loaded the
+aggregate before the removal and appends afterwards fails with a concurrency conflict — see
+[ADR 0027](../../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md).
+
 ### 3. Create the schema
 
 Say `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` in a migration job — that

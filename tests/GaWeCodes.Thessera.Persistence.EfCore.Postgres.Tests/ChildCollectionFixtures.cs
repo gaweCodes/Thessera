@@ -210,6 +210,9 @@ public sealed record CartAddressChanged(string City) : DomainEvent;
 [EventName("cart-address-cleared-v1")]
 public sealed record CartAddressCleared : DomainEvent;
 
+[EventName("cart-discarded-v1")]
+public sealed record CartDiscarded(CartId CartId) : DomainEvent;
+
 public sealed record CartState(CartId Id) : AggregateState<CartState, CartId>
 {
     public CartAddress? Address { get; init; }
@@ -313,6 +316,8 @@ public sealed class Cart : AggregateRoot<CartId, CartState>
     public void MoveTo(string city) => RaiseEvent(new CartAddressChanged(city));
 
     public void ClearAddress() => RaiseEvent(new CartAddressCleared());
+
+    public void Discard() => RaiseEvent(new CartDiscarded(Id));
 }
 
 public sealed class BasketContext(DbContextOptions<BasketContext> options) : DbContext(options)

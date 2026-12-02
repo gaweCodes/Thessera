@@ -141,6 +141,9 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionEnvelope",
         "GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler",
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionRunner",
+        "GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope",
+        "GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler",
+        "GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IIntegrationEventSinkFactory",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IntegrationEventSourceContext",
         "GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter",
@@ -153,6 +156,8 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventTypeRegistry",
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionEnvelope",
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionRunner",
+        "GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope",
+        "GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IIntegrationEventSinkFactory",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IntegrationEventSourceContext",
     ];
@@ -161,6 +166,7 @@ public sealed class PublicSurfaceTests
     [
         "GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.DomainEventEnvelopeHandler",
         "GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler",
+        "GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler",
         "GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter",
     ];
 

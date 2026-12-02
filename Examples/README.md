@@ -18,7 +18,19 @@ main store and an event-sourced aggregate as an ancillary store side by side, as
 - [MixedPersistenceWithMessaging](MixedPersistence/MixedPersistenceWithMessaging/README.md) adds
   RabbitMQ publishing on top of the same two-store host, mirroring what tiers 5-6 add to tiers 3-4.
 
-Every tier that defines a Thessera aggregate, including both MixedPersistence examples, also
+[Erasure/](Erasure/) groups the examples that erase a person's data for good, rather than marking
+it deleted: an aggregate is removed through its repository, domain-event policies carry the
+erasure from one aggregate to the others, and dead letters expire, as decided in
+[ADR 0027](../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md),
+[ADR 0028](../docs/architecture/0028-domain-event-policies-turn-an-event-into-commands.md) and
+[ADR 0029](../docs/architecture/0029-dead-letters-expire.md).
+
+- [Erasure](Erasure/Erasure/README.md) erases a patient and its readings across the two stores of
+  one host.
+- [ErasureWithMessaging](Erasure/ErasureWithMessaging/README.md) carries the erasure over RabbitMQ
+  to a second service, which erases its own copy.
+
+Every tier that defines a Thessera aggregate, including the MixedPersistence and Erasure examples, also
 references `GaWeCodes.Thessera.Analyzers` as a `PrivateAssets="all"` build-time dependency - it turns
 the most common misconfigurations (a missing `[AggregateName]` or `[EventName]`, a non-private
 aggregate constructor, a non-internal child entity constructor, an aggregate- or entity-state that
@@ -35,8 +47,10 @@ store: list queries read a small in-memory read model, filled by an
 (`StateStoredReadModelRebuildRunner<TContext>` or `EventSourcedReadModelRebuildRunner`). It is
 rebuilt at startup, after every successful mutation and on demand from the console menu. The two
 MixedPersistence examples rebuild one read model per aggregate, each through its own store's runner.
+The Erasure examples rebuild theirs at startup only; from then on their projections keep them
+current, erasures included.
 
-Build tiers 2-6 and both MixedPersistence examples only after refreshing the local package feed:
+Build tiers 2-6, the MixedPersistence and the Erasure examples only after refreshing the local package feed:
 
 ```powershell
 dotnet pack .\Thessera.slnx -c Release -o C:\temp\thessera-local-feed
@@ -49,6 +63,6 @@ refreshing the feed, check the `.nupkg` file names it produced and update `Thess
 match if they differ. A stale value fails restore with `NU1102` once the feed no longer carries the
 old version, rather than silently building against the wrong one.
 
-Docker is required for tiers 3-6 and both MixedPersistence examples because those examples run
-against real PostgreSQL containers in tests, and tiers 5-6 plus MixedPersistenceWithMessaging also
-need RabbitMQ.
+Docker is required for tiers 3-6, the MixedPersistence and the Erasure examples because those
+examples run against real PostgreSQL containers in tests, and tiers 5-6, MixedPersistenceWithMessaging
+and ErasureWithMessaging also need RabbitMQ.

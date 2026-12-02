@@ -160,8 +160,17 @@ store, and is rejected at startup in both cases.
 
 ### Repository
 
-The only way to load and add an aggregate: `IRepository<TAggregate, TKey>` with `GetByIdAsync` and
-`AddAsync`. It does not save — saving is the unit of work's job.
+The only way to load, add and remove an aggregate: `IRepository<TAggregate, TKey>` with
+`GetByIdAsync`, `AddAsync` and `RemoveAsync`. It does not save — saving is the unit of work's job.
+
+### Removal
+
+Taking an aggregate and its data out of the store for good: the aggregate raises an event that
+announces it, `IRepository.RemoveAsync` marks it, and the next commit deletes its row and owned
+children (state store) or its whole stream (event store, a Marten tombstone). A removal without an
+announcing event is refused, because nothing could react to it. Unlike a soft delete — a flag on a
+row that is still there — nothing of the aggregate remains in the store afterwards — see
+[0027](architecture/0027-an-aggregate-is-removed-through-its-repository.md).
 
 ### Unit of work
 
@@ -220,6 +229,23 @@ The serialized form a domain event travels and is stored in: `DomainEventEnvelop
 and `Payload` to the same five metadata fields. `DomainEventEnvelopeSerializer` wraps and unwraps
 it, resolving names against the `[EventName]` catalogue. The metadata is the in-process view of an
 event; the envelope is the on-the-wire view of the same one.
+
+## Reacting
+
+### Domain-event policy
+
+A reaction to a domain event that changes something else: `IDomainEventPolicy<TDomainEvent>`
+decides which commands follow from the event, and each of them is sent through `ISender` in a scope
+and unit of work of its own. Policies run on a durable queue of their own, beside the projections'.
+Only the
+event is persisted; the commands are decided anew whenever the message is handled, so they must be
+idempotent — see [0028](architecture/0028-domain-event-policies-turn-an-event-into-commands.md).
+
+### Dead letter, dead-letter retention
+
+A message that failed every retry and was moved to the error queue, where it waits for someone to
+look at it. Because it still carries its payload, dead letters expire: by default after 30 days,
+changeable through `CustomizeWolverine` — see [0029](architecture/0029-dead-letters-expire.md).
 
 ## Between services
 

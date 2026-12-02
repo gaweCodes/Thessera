@@ -1,9 +1,9 @@
 # GaWeCodes.Thessera.Wolverine
 
 The runtime leg of Thessera: it activates [Wolverine](https://wolverinefx.net) for a host, routes
-domain events and projections through durable local queues, applies the outbox and idempotency
-policies, publishes integration events under their declared topics, and registers a dead-letter
-health check. It is **not a store choice** — the two of those are
+domain events, projections and domain-event policies through durable local queues, applies the
+outbox and idempotency policies, publishes integration events under their declared topics, and
+registers a dead-letter health check. It is **not a store choice** — the two of those are
 `GaWeCodes.Thessera.Persistence.EfCore.Postgres` and `GaWeCodes.Thessera.Persistence.Marten`, and
 each of them brings this package with it.
 
@@ -72,10 +72,11 @@ of them would each hold half of the delivery guarantees.
 
 - **System.Text.Json with typed-key support**, so an aggregate identity round-trips as its bare
   value rather than as an object.
-- **Two durable local queues**, one for domain events and one for projections, so a slow projection
-  cannot block domain-event delivery and a crash loses neither. Both partition by
-  `<aggregate-name>/<id>`, so the events of one aggregate are handled in order while different
-  aggregates run in parallel.
+- **Durable local queues** — one each for domain events, projections and domain-event policies — so
+  a slow projection or policy cannot block domain-event delivery and a crash loses none of them.
+  All of them partition by `<aggregate-name>/<id>`, so the events of one aggregate are handled in
+  order while different aggregates run in parallel. A policy's commands are each sent from a DI
+  scope of their own, so each gets its own unit of work.
 - **The transactional outbox**, when a store is selected: domain events are written in the same
   transaction as the aggregate state.
 - **A retry policy** that separates three cases, regardless of whether a store is selected — a
@@ -85,6 +86,17 @@ of them would each hold half of the delivery guarantees.
 - **A seven-day idempotency window**, when a store is selected: how long a processed message's
   identity is kept in the durable message store, so a redelivered copy is recognized and not
   handled twice.
+- **Dead-letter expiry after 30 days**, when a store is selected. A dead letter still carries the
+  payload of its event, so it is not kept forever. A host that needs another retention sets it in
+  `CustomizeWolverine`, which runs after Thessera's defaults:
+
+  ```csharp
+  options.CustomizeWolverine(wolverine =>
+      wolverine.Durability.DeadLetterQueueExpiration = TimeSpan.FromDays(90));
+  ```
+
+  Setting `DeadLetterQueueExpirationEnabled` to `false` turns expiry off again — and keeps any
+  personal data those messages carry for as long as they stay.
 - **Integration-event topics** on `Policies.AllSenders`, filtered to `IIntegrationEvent`. This is
   broker-neutral: `[IntegrationEventTopic]` takes effect on **any** transport, and a transport author
   contributes nothing to make it work.

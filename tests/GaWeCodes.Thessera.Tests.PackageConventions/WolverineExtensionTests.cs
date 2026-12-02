@@ -22,6 +22,8 @@ public sealed class WolverineExtensionTests
 
     private const string ProjectionsQueue = "thessera-projections";
 
+    private const string PoliciesQueue = "thessera-policies";
+
     private static readonly Uri RabbitMqUri = new("amqp://localhost:5672");
 
     private static readonly Assembly TestAssembly = typeof(WolverineExtensionTests).Assembly;
@@ -79,7 +81,7 @@ public sealed class WolverineExtensionTests
     }
 
     [Fact]
-    public void WithPersistenceAndUseWolverine_RoutesDomainAndProjectionEnvelopesToLocalQueues()
+    public void WithPersistenceAndUseWolverine_RoutesDomainProjectionAndPolicyEnvelopesToLocalQueues()
     {
         using var host = BuildHost(options => options.UseMartenEventStore(ConnectionString));
         var wolverine = host.Services.GetRequiredService<WolverineOptions>();
@@ -87,6 +89,7 @@ public sealed class WolverineExtensionTests
 
         Assert.Contains(endpoints, endpoint => endpoint.Uri.ToString().Contains(DomainEventsQueue, StringComparison.Ordinal));
         Assert.Contains(endpoints, endpoint => endpoint.Uri.ToString().Contains(ProjectionsQueue, StringComparison.Ordinal));
+        Assert.Contains(endpoints, endpoint => endpoint.Uri.ToString().Contains(PoliciesQueue, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -192,6 +195,63 @@ public sealed class WolverineExtensionTests
         var wolverine = host.Services.GetRequiredService<WolverineOptions>();
 
         Assert.Equal(new DurabilitySettings().KeepAfterMessageHandling, wolverine.Durability.KeepAfterMessageHandling);
+    }
+
+    [Fact]
+    public void WithPersistence_DeadLettersExpireAfterThirtyDays()
+    {
+        using var host = BuildHost(options => options.UseMartenEventStore(ConnectionString));
+        var wolverine = host.Services.GetRequiredService<WolverineOptions>();
+
+        Assert.True(wolverine.Durability.DeadLetterQueueExpirationEnabled);
+        Assert.Equal(TimeSpan.FromDays(30), wolverine.Durability.DeadLetterQueueExpiration);
+    }
+
+    [Fact]
+    public void WithoutPersistence_LeavesDeadLetterExpiryOff()
+    {
+        using var host = BuildHost(_ => { });
+        var wolverine = host.Services.GetRequiredService<WolverineOptions>();
+
+        Assert.False(wolverine.Durability.DeadLetterQueueExpirationEnabled);
+    }
+
+    [Fact]
+    public void CustomizeWolverine_OverridesTheDeadLetterRetention()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddThessera(options => options
+            .AddDomainEventsFrom(typeof(FlushProbeStarted).Assembly)
+            .UseMartenEventStore(ConnectionString)
+            .CustomizeWolverine(wolverine =>
+            {
+                wolverine.Durability.Mode = DurabilityMode.Solo;
+                wolverine.Durability.DeadLetterQueueExpiration = TimeSpan.FromDays(90);
+            }));
+
+        using var host = builder.Build();
+        var durability = host.Services.GetRequiredService<WolverineOptions>().Durability;
+
+        Assert.True(durability.DeadLetterQueueExpirationEnabled);
+        Assert.Equal(TimeSpan.FromDays(90), durability.DeadLetterQueueExpiration);
+    }
+
+    [Fact]
+    public void CustomizeWolverine_CanTurnDeadLetterExpiryOff()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddThessera(options => options
+            .AddDomainEventsFrom(typeof(FlushProbeStarted).Assembly)
+            .UseMartenEventStore(ConnectionString)
+            .CustomizeWolverine(wolverine =>
+            {
+                wolverine.Durability.Mode = DurabilityMode.Solo;
+                wolverine.Durability.DeadLetterQueueExpirationEnabled = false;
+            }));
+
+        using var host = builder.Build();
+
+        Assert.False(host.Services.GetRequiredService<WolverineOptions>().Durability.DeadLetterQueueExpirationEnabled);
     }
 
     [Fact]

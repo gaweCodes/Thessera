@@ -36,3 +36,9 @@ public sealed class RegistrationMapper : IIntegrationEventMapper<RegistrationEve
 {
     public IReadOnlyCollection<IIntegrationEvent> Map(RegistrationEvent domainEvent, DomainEventMetadata metadata) => [];
 }
+
+public sealed class RegistrationPolicy : IDomainEventPolicy<RegistrationEvent>
+{
+    public IEnumerable<ICommand> Decide(RegistrationEvent domainEvent, DomainEventMetadata metadata) =>
+        [new RegistrationCommand()];
+}

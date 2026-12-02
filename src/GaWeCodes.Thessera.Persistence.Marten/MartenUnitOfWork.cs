@@ -27,6 +27,12 @@ internal sealed class MartenUnitOfWork(
 
             var streamKey = EntityKeyFormatter.GetStreamKey(entry.AggregateName, entry.AggregateId);
 
+            if (tracker.IsRemoved(entry))
+            {
+                session.Events.TombstoneStream(streamKey);
+                continue;
+            }
+
             session.Events.Append(streamKey, entry.CurrentVersion, uncommittedEvents);
         }
 

@@ -15,6 +15,9 @@ public sealed record CounterCreated(CounterId CounterId) : DomainEvent;
 [EventName("counter-incremented-v1")]
 public sealed record CounterIncremented(CounterId CounterId, int By) : DomainEvent;
 
+[EventName("counter-removed-v1")]
+public sealed record CounterRemoved(CounterId CounterId) : DomainEvent;
+
 public sealed record CounterState(CounterId Id, int Total) : AggregateState<CounterState, CounterId>
 {
     public static CounterState Empty => new(new CounterId(Guid.Empty), 0);
@@ -44,4 +47,6 @@ public sealed class Counter : EventSourcedAggregateRoot<CounterId, CounterState>
     }
 
     public void Increment(int by) => RaiseEvent(new CounterIncremented(Id, by));
+
+    public void Remove() => RaiseEvent(new CounterRemoved(Id));
 }

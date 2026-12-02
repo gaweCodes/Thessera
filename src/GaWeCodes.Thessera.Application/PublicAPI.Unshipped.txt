@@ -1,1 +1,4 @@
-﻿#nullable enable
+#nullable enable
+GaWeCodes.Thessera.Application.DomainEvents.IDomainEventPolicy<TDomainEvent>
+GaWeCodes.Thessera.Application.DomainEvents.IDomainEventPolicy<TDomainEvent>.Decide(TDomainEvent domainEvent, GaWeCodes.Thessera.Application.DomainEvents.DomainEventMetadata! metadata) -> System.Collections.Generic.IEnumerable<GaWeCodes.Thessera.Application.Cqrs.ICommand!>!
+GaWeCodes.Thessera.Application.Persistence.IRepository<TAggregate, TKey>.RemoveAsync(TAggregate! aggregate, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

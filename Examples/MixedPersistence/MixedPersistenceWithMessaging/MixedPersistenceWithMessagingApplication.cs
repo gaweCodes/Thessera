@@ -29,8 +29,8 @@ namespace MixedPersistenceWithMessaging;
 /// </summary>
 public sealed class MixedPersistenceWithMessagingApplication : IAsyncDisposable
 {
-    public const string DefaultConnectionString = "Host=localhost;Port=5432;Database=thessera_mixed_persistence_messaging_example;Username=postgres;******";
-    public const string DefaultRabbitMqUri = "******localhost:5672/";
+    public const string DefaultConnectionString = "Host=localhost;Port=5432;Database=thessera_mixed_persistence_messaging_example;Username=postgres;Password=postgres";
+    public const string DefaultRabbitMqUri = "amqp://guest:guest@localhost:5672/";
     public const string ExchangeName = "thessera-examples";
     public const string ContextName = "mixed-persistence";
     public const string ReadingStreamKeyPrefix = "reading/";

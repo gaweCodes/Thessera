@@ -106,6 +106,12 @@ That declares one durable queue with a durable inbox, binds it to the exchange w
 and scans `consumerAssembly` for the handlers. At least one non-blank pattern is required: a queue
 with no binding receives nothing, and neither the broker nor Wolverine calls that an error.
 
+A message the consumer fails to handle for good is dead-lettered into this service's own Wolverine
+dead-letter table, not into a queue on the broker, so it expires and the `thessera-dead-letters`
+health check counts it like any other dead letter. The queue is therefore declared without
+`x-dead-letter-exchange`; a queue an earlier version declared with it has to be drained and deleted
+once, or the host stops at startup naming that argument.
+
 A middleware skips events this service published itself, recognised by the
 `thessera.source-context` header — so a service can bind a broad pattern without consuming its own
 echo.

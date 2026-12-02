@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `IRepository<TAggregate, TKey>.RemoveAsync` erases an aggregate in the next commit: the EF Core
+  state store deletes its state row and, by cascade, its child entities; Marten tombstones its
+  whole stream. The aggregate must first raise an event that announces the removal — without one
+  `RemoveAsync` throws — and that event reaches the outbox like any other. A store implementation
+  writes against the new `AggregateTracker<TEntry>.MarkRemoved` and `IsRemoved`. See
+  [ADR 0027](docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md).
+- `IDomainEventPolicy<TDomainEvent>` reacts to a domain event by deciding which commands follow from
+  it. Policies are discovered by `AddHandlersFrom`, run on a durable local queue of their own,
+  `thessera-policies`, partitioned like the others, and every decided command is sent through
+  `ISender` from a DI scope — and so a unit of work — of its own. Only the event is persisted; a
+  retry decides and sends every command again, so they must be idempotent. `PolicyRunner`,
+  `PolicyEnvelope` and `PolicyEnvelopeHandler` are the runtime side. See
+  [ADR 0028](docs/architecture/0028-domain-event-policies-turn-an-event-into-commands.md).
+- `Examples/Erasure`, showing how a person's data is erased for good. `Erasure` erases a
+  state-stored patient and, through a policy, its event-sourced readings in one host.
+  `ErasureWithMessaging` carries the erasure over RabbitMQ to a separate care service, which erases
+  its own copy; its integration events carry the patient's id only.
+
+### Changed
+
+- With a store selected, dead letters now expire after 30 days instead of being kept forever, since
+  a dead-lettered envelope carries the full payload of its event. A host changes the retention, or
+  turns expiry off, through `CustomizeWolverine` with
+  `Durability.DeadLetterQueueExpiration` and `DeadLetterQueueExpirationEnabled`. Messages
+  dead-lettered before the upgrade keep no expiry. See
+  [ADR 0029](docs/architecture/0029-dead-letters-expire.md).
+- **Breaking:** a subscriber queue declared by `SubscribeToIntegrationEvents` now dead-letters into
+  Wolverine's message storage instead of RabbitMQ's `wolverine-dead-letter-queue`, so expiry and the
+  `thessera-dead-letters` health check reach it. The queue is declared without
+  `x-dead-letter-exchange`, which RabbitMQ refuses for a queue `1.0.0-rc.1` already declared: drain
+  and delete each subscriber queue once before upgrading. See
+  [ADR 0030](docs/architecture/0030-integration-events-dead-letter-into-the-message-store.md).
+
+### Fixed
+
+- The `StateStored`, `EventSourced` and `MixedPersistence` example tests compile again against the
+  renamed `PostgreSqlCollectionDefinition`, and the `MixedPersistence` examples carry working
+  default connection strings again.
+
 ## [1.0.0-rc.1] - 2026-11-27
 
 ### Added

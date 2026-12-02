@@ -54,6 +54,14 @@ internal sealed class EfCoreRepository<TAggregate, TKey>(
         return Task.CompletedTask;
     }
 
+    public Task RemoveAsync(TAggregate aggregate, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(aggregate);
+
+        tracker.MarkRemoved((IDomainEventOwner)aggregate);
+        return Task.CompletedTask;
+    }
+
     private void Track(TAggregate aggregate, IStateOwner stateOwner, object state) =>
         tracker.Track(
             (IDomainEventOwner)aggregate,

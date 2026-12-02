@@ -85,5 +85,13 @@ public static class MatrixHost
             _readings[aggregate.Id] = aggregate;
             return Task.CompletedTask;
         }
+
+        public Task RemoveAsync(Reading aggregate, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(aggregate);
+
+            _readings.Remove(aggregate.Id);
+            return Task.CompletedTask;
+        }
     }
 }

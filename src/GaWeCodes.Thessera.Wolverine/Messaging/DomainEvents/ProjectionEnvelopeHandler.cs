@@ -10,7 +10,7 @@ namespace GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 /// <param name="serializer">Turns the stored envelope back into the domain event.</param>
 /// <remarks>
 /// Projections have their own durable queue, behind the one that publishes integration events, so a
-/// slow projection cannot hold up domain-event delivery. Both queues partition by the aggregate, so
+/// slow projection cannot hold up domain-event delivery. Every queue partitions by the aggregate, so
 /// one aggregate's events are projected in order while different aggregates proceed in parallel.
 /// <para>
 /// Public because the message engine discovers and invokes it; a consumer never calls it.

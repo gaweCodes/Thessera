@@ -13,6 +13,8 @@ namespace GaWeCodes.Thessera.Messaging.RabbitMq;
 internal sealed class RabbitMqTransportAdapter(Uri rabbitMqUri, string exchangeName, string contextName)
     : IWolverineMessagingTransport
 {
+    private const string DeadLetterQueueName = "wolverine-dead-letter-queue";
+
     public string Description => "UseWolverineMessaging";
 
     public string ContextName => contextName;
@@ -62,7 +64,9 @@ internal sealed class RabbitMqTransportAdapter(Uri rabbitMqUri, string exchangeN
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(subscription);
 
-        options.ListenToRabbitQueue(subscription.EndpointName, queue => queue.IsDurable = true).UseDurableInbox();
+        options.ListenToRabbitQueue(subscription.EndpointName, queue => queue.IsDurable = true)
+            .DeadLetterQueueing(new DeadLetterQueue(DeadLetterQueueName, DeadLetterQueueMode.WolverineStorage))
+            .UseDurableInbox();
 
         var exchange = options.UseRabbitMq().BindExchange(exchangeName);
         foreach (var topicPattern in subscription.TopicPatterns)

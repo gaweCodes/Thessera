@@ -103,6 +103,9 @@ public sealed record FlushProbeStarted(FlushProbeId ProbeId) : DomainEvent;
 [EventName("flush-probe-renamed-v1")]
 public sealed record FlushProbeRenamed(FlushProbeId ProbeId, string Name) : DomainEvent;
 
+[EventName("flush-probe-removed-v1")]
+public sealed record FlushProbeRemoved(FlushProbeId ProbeId) : DomainEvent;
+
 public sealed record RenameFlushProbe(Guid Id, string Name) : ICommand;
 
 public sealed class RenameFlushProbeHandler(IRepository<FlushProbe, FlushProbeId> repository)
@@ -157,4 +160,6 @@ public sealed class FlushProbe : AggregateRoot<FlushProbeId, FlushProbeState>
     }
 
     public void Rename(string name) => RaiseEvent(new FlushProbeRenamed(Id, name));
+
+    public void Remove() => RaiseEvent(new FlushProbeRemoved(Id));
 }

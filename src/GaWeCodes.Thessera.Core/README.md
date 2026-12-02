@@ -1,7 +1,7 @@
 # GaWeCodes.Thessera.Core
 
 The composition root and the runtime that fulfils the Thessera contracts: `AddThessera(...)`, the
-CQRS dispatcher and its pipeline behaviours, domain-event delivery, projection dispatch,
+CQRS dispatcher and its pipeline behaviours, domain-event delivery, projection and policy dispatch,
 integration-event mapping, typed-key formatting and JSON, telemetry, and the startup checks that
 turn silent misconfiguration into a message at boot. It makes **no store choice** — you add one on
 top, either `GaWeCodes.Thessera.Persistence.EfCore.Postgres` (state) or
@@ -100,8 +100,8 @@ package contributes to this same registration through a `Use*` extension on `The
 
 ### What the options offer
 
-- `AddHandlersFrom(assembly)` — command and query handlers, pipeline behaviours, projection handlers
-  and integration-event mappers, found by scanning.
+- `AddHandlersFrom(assembly)` — command and query handlers, pipeline behaviours, projection
+  handlers, domain-event policies and integration-event mappers, found by scanning.
 - `AddDomainEventsFrom(assembly)` — the `[EventName]` catalogue. The event store maps persisted
   names from it, and the envelope serializer resolves incoming names against it. It also reads each
   retired event's `IRetiredDomainEvent<TSuccessor>`: a successor that is not in the catalogue, more
@@ -173,7 +173,10 @@ strictly against the public API and both compiled against exactly these types.
 - `IRuntimeActivator` + `RuntimeActivation` — the runtime a host activates. One per host.
 - `AggregateTracker<T>`, `ITrackedAggregate`, `AggregateFactory`, `DomainEventEnvelopeFactory`,
   `EntityKeyFormatter`, `PersistenceFailureCodes`, `ReadModelRebuildWriter` — what a store
-  implementation writes against.
+  implementation writes against. `AggregateTracker<T>.MarkRemoved` refuses an aggregate that raised
+  no event, and `IsRemoved` tells the unit of work to delete rather than save it.
+- `ProjectionRunner` and `PolicyRunner` — what a runtime calls when it handles a projection or a
+  policy envelope. `PolicyRunner` sends each decided command from a DI scope of its own.
 - `IPersistenceFaultTranslator` — turn a driver exception into a `Failure`.
 
 Two honest notes. A transactional outbox has to know the message engine, so a store adapter will in
@@ -188,8 +191,9 @@ aggregate, read `IStateOwner.State` at save time.
 - Domain events ending up in an outbox, written in the same transaction as the aggregate's state:
   this package builds the envelopes and tracks the aggregates; writing them durably is done by
   whichever store's `IUnitOfWork` pairs with `GaWeCodes.Thessera.Wolverine`.
-- A domain-event or projection queue being durable, so a crash between commit and delivery does not
-  lose the message: also `GaWeCodes.Thessera.Wolverine`'s `UseDurableInbox()`, not this package.
+- A domain-event, projection or policy queue being durable, so a crash between commit and delivery
+  does not lose the message: also `GaWeCodes.Thessera.Wolverine`'s `UseDurableInbox()`, not this
+  package.
 - `BusinessRuleViolationException` and `DomainValidationException` being turned into a failed result
   in the `BusinessRule`/`Validation` category: this package's `ExceptionToResultBehavior`, but only
   once it is registered — which happens for every host that calls `AddThessera`.

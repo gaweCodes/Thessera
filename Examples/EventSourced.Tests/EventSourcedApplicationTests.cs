@@ -7,7 +7,7 @@ using JasperFx;
 using JasperFx.Events;
 using Marten;
 
-[Collection(PostgreSqlCollection.Name)]
+[Collection(PostgreSqlCollectionDefinition.Name)]
 public sealed class EventSourcedApplicationTests(PostgreSqlFixture fixture)
 {
     [Fact]

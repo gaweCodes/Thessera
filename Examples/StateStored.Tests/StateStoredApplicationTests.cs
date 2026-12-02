@@ -3,7 +3,7 @@ using GaWeCodes.Thessera.Domain.Rules;
 using GaWeCodes.Thessera.Tests;
 using StateStored;
 
-[Collection(PostgreSqlCollection.Name)]
+[Collection(PostgreSqlCollectionDefinition.Name)]
 public sealed class StateStoredApplicationTests(PostgreSqlFixture fixture)
 {
     [Fact]

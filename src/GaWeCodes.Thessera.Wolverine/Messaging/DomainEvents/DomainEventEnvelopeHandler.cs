@@ -8,15 +8,15 @@ namespace GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 
 /// <summary>
 /// Takes a domain event off the outbox queue, publishes whatever the integration-event mappers make
-/// of it, and then forwards it to the projection queue.
+/// of it, and then forwards it to the projection and the policy queues.
 /// </summary>
 /// <param name="publisher">Runs the mappers registered for the event.</param>
 /// <param name="serializer">Turns the stored envelope back into the domain event.</param>
 /// <param name="sinkFactory">Builds the sink the mapped events are handed to.</param>
 /// <remarks>
 /// This is where a committed domain event turns into everything that follows it. Integration events
-/// go first and projections second, on their own queue, so a slow projection cannot hold up
-/// delivery to other services.
+/// go first; projections and policies follow, each on a queue of its own, so a slow projection or a
+/// failing policy cannot hold up delivery to other services.
 /// <para>
 /// Public because the message engine discovers and invokes it; a consumer never calls it.
 /// </para>
@@ -34,7 +34,7 @@ public sealed class DomainEventEnvelopeHandler(
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>
     /// A task that completes once the mapped integration events have been handed to the sink and the
-    /// projection envelope has been queued.
+    /// projection and policy envelopes have been queued.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="envelope"/> or <paramref name="context"/> is <see langword="null"/>.
@@ -57,5 +57,6 @@ public sealed class DomainEventEnvelopeHandler(
             .ConfigureAwait(false);
 
         await emitter.PublishAsync(new ProjectionEnvelope(envelope), null, cancellationToken).ConfigureAwait(false);
+        await emitter.PublishAsync(new PolicyEnvelope(envelope), null, cancellationToken).ConfigureAwait(false);
     }
 }

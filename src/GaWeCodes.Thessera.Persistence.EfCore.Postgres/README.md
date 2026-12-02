@@ -114,6 +114,12 @@ Your handlers now resolve `IRepository<Reading, ReadingId>` and never call `Save
 of work commits once per command, and the domain events land in the outbox in that same
 transaction.
 
+An aggregate passed to `RemoveAsync` is deleted in that same commit: its state row goes, the version
+it was loaded at serving as the concurrency token, and its child entities go with it through EF
+Core's cascade delete — the default for a required relationship, so keep it that way in your
+mapping. The event it raised to announce the removal is written to the outbox like any other — see
+[ADR 0027](../../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md).
+
 ### 3. Create the schema
 
 The package does not run migrations for you. Use EF Core migrations for your own tables and let

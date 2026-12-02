@@ -180,6 +180,18 @@ upcast as an added `=> reading-recorded-v2` line. See
 [ADR 0021](../../docs/architecture/0021-a-stored-domain-event-changes-only-by-addition.md) and
 [ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md).
 
+## A domain event carries identities, not personal data
+
+An event outlives the aggregate that raised it: its payload is copied into the outbox, the inbox
+and, when handling fails for good, into dead-letter storage, and removing the aggregate does not
+reach those copies. Name a person by their key and leave their name, address or measurements in the
+aggregate — then nothing personal travels through a queue at all.
+
+The same holds for the event an aggregate raises before it is removed — `PatientErased(PatientId)`,
+not the patient's details. Removing an aggregate requires that event: it is what projections and
+policies react to — see
+[ADR 0027](../../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md).
+
 ## What this package promises, and what the runtime adds
 
 - Domain events reaching an outbox in the same transaction as the aggregate's state: a property of

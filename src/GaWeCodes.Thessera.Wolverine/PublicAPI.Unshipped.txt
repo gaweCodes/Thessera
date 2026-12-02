@@ -1,1 +1,4 @@
-﻿#nullable enable
+#nullable enable
+GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler
+GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler.Handle(GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyEnvelope! envelope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler.PolicyEnvelopeHandler(GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner! policyRunner, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer! serializer) -> void

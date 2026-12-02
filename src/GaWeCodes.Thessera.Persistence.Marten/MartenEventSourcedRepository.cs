@@ -53,6 +53,14 @@ internal sealed class MartenEventSourcedRepository<TAggregate, TKey>(
         return Task.CompletedTask;
     }
 
+    public Task RemoveAsync(TAggregate aggregate, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(aggregate);
+
+        tracker.MarkRemoved((IDomainEventOwner)aggregate);
+        return Task.CompletedTask;
+    }
+
     private void Track(TAggregate aggregate, string aggregateName)
     {
         tracker.Track(

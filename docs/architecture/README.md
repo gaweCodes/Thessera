@@ -63,9 +63,13 @@ rest follow from that choice or from whether the service talks to a broker.
                    │
                    ├── integration-event mappers ──► sink ──► transport ──► broker
                    │
-                   └── ProjectionEnvelope ──► projection queue, same partitioning
+                   ├── ProjectionEnvelope ──► projection queue, same partitioning
+                   │        │
+                   │        └── IProjectionHandler<TDomainEvent>
+                   │
+                   └── PolicyEnvelope ──► policy queue, same partitioning
                             │
-                            └── IProjectionHandler<TDomainEvent>
+                            └── IDomainEventPolicy<TDomainEvent> ──► commands, back through ISender
 ```
 
 What the picture is trying to make obvious:
@@ -89,9 +93,18 @@ What the picture is trying to make obvious:
 - **Projections run behind integration events, on their own queue.** A slow projection cannot hold
   up domain-event delivery, and a dead-lettered projection means a read model that stays wrong until
   it is rebuilt — which is why the dead-letter health check reports *degraded* rather than healthy.
+- **A policy reacts to an event with commands, on a queue of its own.** It decides which commands
+  follow from an event; each is sent through `ISender` in a scope and a unit of work of its own, so
+  a reaction that reaches another aggregate never shares the original transaction. Only the event is
+  persisted — the commands are decided when the message is handled — see
+  [0028](0028-domain-event-policies-turn-an-event-into-commands.md).
+- **Removing an aggregate is a change like any other.** `IRepository.RemoveAsync` marks it, the
+  same commit deletes its row or its stream, and the event it raised to announce the removal is
+  what policies and projections react to — see
+  [0027](0027-an-aggregate-is-removed-through-its-repository.md).
 - **Without a transport package nothing leaves the service.** The sink falls back to one that logs a
   warning per discarded integration event. In-process work is unaffected.
-- **Both queues partition by `<aggregate-name>/<id>`**, so the events of one aggregate are handled
+- **Every queue partitions by `<aggregate-name>/<id>`**, so the events of one aggregate are handled
   in order while different aggregates proceed in parallel. That key is the stream key, and it is a
   persisted wire format — see [0003](0003-stream-key-is-a-wire-format.md).
 
@@ -143,6 +156,18 @@ What the picture is trying to make obvious:
 - [0022 — Retired domain events are upcast when read, in one place for both stores](0022-retired-domain-events-are-upcast-when-read.md).
   How a retired event declares its successor with `IRetiredDomainEvent<TSuccessor>`, so that the
   domain sees only the current version, on the envelope path and the stream path alike.
+- [0027 — An aggregate is removed through its repository](0027-an-aggregate-is-removed-through-its-repository.md).
+  Why erasure is `IRepository.RemoveAsync` inside the unit of work, how each store carries it out,
+  and why the aggregate announces its own removal and removing it twice is success.
+- [0028 — A domain-event policy turns an event into commands, on its own queue](0028-domain-event-policies-turn-an-event-into-commands.md).
+  How one aggregate's event reaches dependent aggregates within a context, why only the event is
+  persisted, and why every command runs in a scope of its own.
+- [0029 — Dead letters expire, by default after 30 days](0029-dead-letters-expire.md).
+  How personal data resting in dead-letter storage is bounded by time, and why Thessera does not try
+  to find it by aggregate.
+- [0030 — Integration events dead-letter into the message store, not the broker](0030-integration-events-dead-letter-into-the-message-store.md).
+  Why a subscriber queue dead-letters into Wolverine's storage, where expiry and the health check
+  reach it, and why a queue declared by an earlier version has to be recreated once.
 
 ### How the repository is kept honest
 

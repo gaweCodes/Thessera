@@ -5,6 +5,7 @@ using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain.Aggregates;
 using GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 using JasperFx.Events;
+using Marten;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
@@ -125,6 +126,78 @@ public sealed class MartenEventSourcedRepositoryTests(PostgreSqlFixture fixture)
             () => repository.AddAsync(emptyHull, TestContext.Current.CancellationToken));
 
         Assert.Contains("has no identity", exception.Message, StringComparison.Ordinal);
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Remove_DeletesTheStream()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync();
+        var id = new CounterId(Guid.NewGuid());
+
+        await SeedAsync(host, id, increments: 2);
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var repository = scope.ServiceProvider.GetRequiredService<IRepository<Counter, CounterId>>();
+            var counter = await repository.GetByIdAsync(id, TestContext.Current.CancellationToken);
+
+            counter!.Remove();
+            await repository.RemoveAsync(counter, TestContext.Current.CancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>()
+                .CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        using (var verification = host.Services.CreateScope())
+        {
+            var session = verification.ServiceProvider.GetRequiredService<IDocumentSession>();
+            var streamKey = EntityKeyFormatter.GetStreamKey("counter", EntityKeyFormatter.GetKeyValue(id));
+            var events = await session.Events.FetchStreamAsync(streamKey, token: TestContext.Current.CancellationToken);
+            var repository = verification.ServiceProvider.GetRequiredService<IRepository<Counter, CounterId>>();
+
+            Assert.Empty(events);
+            Assert.Null(await repository.GetByIdAsync(id, TestContext.Current.CancellationToken));
+        }
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ACommandThatLoadedTheAggregateBeforeItsRemoval_FailsAsAConcurrencyConflict()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync();
+        var id = new CounterId(Guid.NewGuid());
+
+        await SeedAsync(host, id, increments: 1);
+
+        using var stale = host.Services.CreateScope();
+        using var removal = host.Services.CreateScope();
+
+        var staleCounter = await stale.ServiceProvider.GetRequiredService<IRepository<Counter, CounterId>>()
+            .GetByIdAsync(id, TestContext.Current.CancellationToken);
+        var removalRepository = removal.ServiceProvider.GetRequiredService<IRepository<Counter, CounterId>>();
+        var removedCounter = await removalRepository.GetByIdAsync(id, TestContext.Current.CancellationToken);
+
+        removedCounter!.Remove();
+        await removalRepository.RemoveAsync(removedCounter, TestContext.Current.CancellationToken);
+        await removal.ServiceProvider.GetRequiredService<IUnitOfWork>()
+            .CommitAsync(TestContext.Current.CancellationToken);
+
+        staleCounter!.Increment(1);
+        var exception = await Record.ExceptionAsync(
+            () => stale.ServiceProvider.GetRequiredService<IUnitOfWork>()
+                .CommitAsync(TestContext.Current.CancellationToken));
+
+        Assert.IsAssignableFrom<EventStreamUnexpectedMaxEventIdException>(exception);
+
+        using var verification = host.Services.CreateScope();
+        Assert.Null(await verification.ServiceProvider.GetRequiredService<IRepository<Counter, CounterId>>()
+            .GetByIdAsync(id, TestContext.Current.CancellationToken));
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }

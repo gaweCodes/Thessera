@@ -1,8 +1,8 @@
 # GaWeCodes.Thessera.Application
 
 The contracts an application layer talks to: commands, queries and their handlers, the pipeline
-behaviour, `Result`/`Failure`, the repository and unit-of-work contracts, projection handlers and
-the integration-event contracts. **Contracts only** — no dispatcher, no composition root, no store
+behaviour, `Result`/`Failure`, the repository and unit-of-work contracts, projection handlers,
+domain-event policies and the integration-event contracts. **Contracts only** — no dispatcher, no composition root, no store
 choice. It depends on `GaWeCodes.Thessera.Domain` and on nothing else.
 
 **Why not just Wolverine?** Wolverine can already dispatch a message and give you an outbox. What it
@@ -77,8 +77,37 @@ a failed `Result`. They produce exactly what the implicit conversions do.
 
 The handler never commits. `IUnitOfWork` is committed once per command by the runtime, in the same
 transaction that writes the outbox. `IRepository<TAggregate, TKey>` is deliberately narrow —
-`GetByIdAsync` and `AddAsync` — because everything else an aggregate needs is a method on the
-aggregate.
+`GetByIdAsync`, `AddAsync` and `RemoveAsync` — because everything else an aggregate needs is a
+method on the aggregate.
+
+### Removing an aggregate
+
+`RemoveAsync` erases an aggregate for good: the next commit deletes its row and owned children, or
+its whole event stream. The aggregate must first raise an event that announces the removal — a
+removal without one throws, because nothing could react to it:
+
+```csharp
+public sealed class ErasePatientHandler(IRepository<Patient, PatientId> repository)
+    : ICommandHandler<ErasePatient>
+{
+    public async Task<Result> HandleAsync(ErasePatient command, CancellationToken cancellationToken)
+    {
+        var patient = await repository.GetByIdAsync(command.Id, cancellationToken).ConfigureAwait(false);
+        if (patient is null)
+        {
+            return Result.Success();
+        }
+
+        patient.Erase();
+        await repository.RemoveAsync(patient, cancellationToken).ConfigureAwait(false);
+
+        return Result.Success();
+    }
+}
+```
+
+Treating "already gone" as success keeps the command idempotent, which a retry or a policy needs.
+A soft delete — a flag on a row that stays — is an ordinary state change and needs none of this.
 
 To run these you need a dispatcher; `GaWeCodes.Thessera.Core` registers one and exposes `ISender`.
 That dispatcher is glue, not a product: if you are shopping for a mediator, this is not the reason
@@ -108,6 +137,30 @@ instead, which stays the same across redeliveries. See
 [`Examples/EventSourcedWithMessaging`](../../Examples/EventSourcedWithMessaging/README.md) for
 integration events end to end.
 
+**A domain event carries identities, not personal data.** Its payload is stored in the outbox, the
+inbox and, if handling fails for good, in dead-letter storage, where erasing the aggregate cannot
+reach it. An event that names a person by their key, and leaves their name or address in the
+aggregate, puts nothing personal into a queue in the first place.
+
+### Policies
+
+An `IDomainEventPolicy<TDomainEvent>` reacts to a domain event by deciding which commands follow
+from it — "whenever a patient is erased, erase their readings":
+
+```csharp
+public sealed class EraseReadingsOfErasedPatient : IDomainEventPolicy<PatientErased>
+{
+    public IEnumerable<ICommand> Decide(PatientErased domainEvent, DomainEventMetadata metadata) =>
+        domainEvent.ReadingIds.Select(id => new EraseReading(id));
+}
+```
+
+`Decide` only decides. The runtime sends each command through `ISender` in a scope and unit of
+work of its own, after the original commit, so the aggregates involved become consistent
+eventually rather than in one transaction. Only the event is persisted; the commands are decided
+again whenever the message is retried — including those that already succeeded — so they must be
+idempotent.
+
 ## Two contracts worth reading before you depend on them
 
 **`FailureCategory` is allowed to grow.** It has five members today — `Validation`, `BusinessRule`,
@@ -134,8 +187,10 @@ and it is deliberately independent of the CLR type the attribute happens to sit 
 - A unique-constraint violation or concurrency conflict arrives as `Failure.Conflict`: translated
   by the fault translators in `GaWeCodes.Thessera.Npgsql`, wired in by whichever store package you
   picked.
-- Projections run on their own durable queue: a property of `GaWeCodes.Thessera.Wolverine`, not of
-  `IProjectionHandler` itself.
+- Projections and policies each run on their own durable queue: a property of
+  `GaWeCodes.Thessera.Wolverine`, not of `IProjectionHandler` or `IDomainEventPolicy` itself.
+- An aggregate passed to `RemoveAsync` is deleted with the commit: a property of the shipped
+  repositories in the two store packages.
 - An integration-event topic's context segment is checked against the host's registered context:
   only once a messaging transport has called `UseTransport` (`GaWeCodes.Thessera.Core`).
 

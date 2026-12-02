@@ -4,7 +4,7 @@ using MixedPersistence;
 
 namespace MixedPersistence.Tests;
 
-[Collection(PostgreSqlCollection.Name)]
+[Collection(PostgreSqlCollectionDefinition.Name)]
 public sealed class MixedPersistenceApplicationTests(PostgreSqlFixture fixture)
 {
     [Fact]

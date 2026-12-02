@@ -18,6 +18,12 @@ public sealed class InMemoryReadingRepository : IRepository<Reading, ReadingId>,
         return Task.CompletedTask;
     }
 
+    public Task RemoveAsync(Reading aggregate, CancellationToken cancellationToken)
+    {
+        _readings.Remove(aggregate.Id);
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<ReadingSnapshot>> ListAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ReadingSnapshot>>(
             [.. _readings.Values
