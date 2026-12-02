@@ -30,6 +30,8 @@ public sealed class DomainPublicSurfaceTests
         "GaWeCodes.Thessera.Domain.Naming.AggregateNameAttribute",
         "GaWeCodes.Thessera.Domain.Naming.EventNameAttribute",
         "GaWeCodes.Thessera.Domain.Naming.NameSegment",
+        "GaWeCodes.Thessera.Domain.Privacy.DataSubjectAttribute",
+        "GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute",
         "GaWeCodes.Thessera.Domain.Rules.BusinessRuleViolationException",
         "GaWeCodes.Thessera.Domain.Rules.DomainValidationException",
         "GaWeCodes.Thessera.Domain.Rules.IBusinessRule",

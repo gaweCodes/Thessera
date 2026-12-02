@@ -16,3 +16,14 @@ GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner.PolicyRunner(System.
 GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner.RunAsync(GaWeCodes.Thessera.Domain.Events.IDomainEvent! domainEvent, GaWeCodes.Thessera.Application.DomainEvents.DomainEventMetadata! metadata, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Core.Persistence.AggregateTracker<TEntry>.IsRemoved(TEntry! entry) -> bool
 GaWeCodes.Thessera.Core.Persistence.AggregateTracker<TEntry>.MarkRemoved(GaWeCodes.Thessera.Domain.Events.IDomainEventOwner! aggregate) -> void
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext.FeatureRegistrationContext(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<bool>! provisionsInfrastructure) -> void
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext.ProvisionsInfrastructure.get -> bool
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter.Description.get -> string!
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter.Register(GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext! context) -> void
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor.Apply(System.Text.Json.JsonSerializerOptions! options) -> void
+GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions.UseFeature(GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter! adapter) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer.DomainEventEnvelopeSerializer(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventTypeRegistry! registry, System.Collections.Generic.IEnumerable<GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor!>! contributors) -> void

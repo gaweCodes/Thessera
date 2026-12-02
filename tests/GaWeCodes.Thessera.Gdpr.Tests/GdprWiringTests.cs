@@ -1,0 +1,68 @@
+using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Core.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
+using PersonalDataGapFixture;
+
+namespace GaWeCodes.Thessera.Tests;
+
+public sealed class GdprWiringTests
+{
+    private const string ConnectionString = "Host=localhost;Database=keys";
+    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+
+    [Theory]
+    [InlineData("not base64")]
+    [InlineData("AAECAwQFBgcICQoLDA0ODw==")]
+    public void UseGdpr_RefusesAMasterKeyThatIsNot32Base64EncodedBytes(string masterKey)
+    {
+        var services = new ServiceCollection();
+
+        Assert.Throws<ArgumentException>(() => services.AddThessera(options =>
+            options.UseGdpr(ConnectionString, masterKey, Retention, ForgetPatient.For)));
+    }
+
+    [Fact]
+    public void UseGdpr_RefusesATombstoneRetentionThatIsNotPositive()
+    {
+        var services = new ServiceCollection();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => services.AddThessera(options =>
+            options.UseGdpr(ConnectionString, GdprTestSupport.MasterKey, TimeSpan.Zero, ForgetPatient.For)));
+    }
+
+    [Fact]
+    public void UseGdpr_AndUseGdprReadOnly_CannotBothBeWired()
+    {
+        var services = new ServiceCollection();
+
+        Assert.Throws<InvalidOperationException>(() => services.AddThessera(options => options
+            .UseGdpr(_ => new InMemoryKeyStore(), Retention, ForgetPatient.For)
+            .UseGdprReadOnly(_ => new InMemoryKeyStore())));
+    }
+
+    [Fact]
+    public async Task Startup_FailsForPersonalDataWithoutADataSubject()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GdprTestSupport.BuildAndStartAsync(options => options
+            .AddDomainEventsFrom(typeof(SubjectlessNoteWritten).Assembly)
+            .UseGdprReadOnly(_ => new InMemoryKeyStore())));
+
+        Assert.Contains(nameof(SubjectlessNoteWritten), failure.Message, StringComparison.Ordinal);
+        Assert.Contains("[DataSubject]", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Startup_FailsWhenAHostOwnsKeysWithoutAStore()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GdprTestSupport.BuildAndStartAsync(options => options
+            .AddDomainEventsFrom(typeof(PatientRegistered).Assembly)
+            .UseGdpr(_ => new InMemoryKeyStore(), Retention, ForgetPatient.For)));
+
+        Assert.Contains("UseGdprReadOnly", failure.Message, StringComparison.Ordinal);
+    }
+
+    private sealed record ForgetPatient(string SubjectId) : ICommand
+    {
+        public static ForgetPatient For(string subjectId) => new(subjectId);
+    }
+}

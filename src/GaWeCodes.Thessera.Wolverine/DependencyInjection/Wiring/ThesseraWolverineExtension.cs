@@ -7,11 +7,19 @@ namespace GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring;
 
 internal sealed class ThesseraWolverineExtension(
     IWiringSnapshot wiring,
-    IEnumerable<ActivatedWolverineRuntime> activations) : IWolverineExtension
+    IEnumerable<ActivatedWolverineRuntime> activations,
+    IEnumerable<IJsonSerializationContributor> serializationContributors) : IWolverineExtension
 {
     public void Configure(WolverineOptions options)
     {
-        options.UseSystemTextJsonForSerialization(EntityKeyJsonOptions.Apply);
+        options.UseSystemTextJsonForSerialization(json =>
+        {
+            EntityKeyJsonOptions.Apply(json);
+            foreach (var contributor in serializationContributors)
+            {
+                contributor.Apply(json);
+            }
+        });
 
         if (wiring.PersistenceSelected)
         {

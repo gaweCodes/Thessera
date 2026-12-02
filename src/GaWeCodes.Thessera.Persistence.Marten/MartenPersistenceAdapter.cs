@@ -1,4 +1,5 @@
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Core.Startup;
@@ -39,7 +40,14 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
                 ? AutoCreate.CreateOrUpdate
                 : AutoCreate.None;
             storeOptions.Events.StreamIdentity = StreamIdentity.AsString;
-            storeOptions.UseSystemTextJsonForSerialization(EntityKeyJsonOptions.Create());
+
+            var jsonOptions = EntityKeyJsonOptions.Create();
+            foreach (var contributor in serviceProvider.GetServices<IJsonSerializationContributor>())
+            {
+                contributor.Apply(jsonOptions);
+            }
+
+            storeOptions.UseSystemTextJsonForSerialization(jsonOptions);
 
             foreach (var (domainEventType, eventName) in serviceProvider
                 .GetRequiredService<DomainEventTypeRegistry>()

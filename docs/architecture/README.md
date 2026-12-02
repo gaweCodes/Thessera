@@ -28,7 +28,8 @@ downwards.
   [0002](0002-core-carries-no-runtime.md).
 - **Everything else** sits on top of `Core` and is where the vendors appear. `Wolverine` brings the
   message engine; `Npgsql` brings PostgreSQL error translation; the two persistence packages bring
-  a store; `Messaging.RabbitMq` brings a transport.
+  a store; `Messaging.RabbitMq` brings a transport; `Gdpr` brings crypto-shredding of personal data
+  in events.
 
 The graph above `Core` is not a tree — both store packages sit on `Wolverine` *and* on `Npgsql`,
 because an outbox needs the engine and PostgreSQL errors are shared by both stores. `Testing` sits
@@ -40,7 +41,8 @@ Thessera reference at all, resolving `Domain`'s types by metadata name instead �
 Exactly two of our packages are a store package: `Persistence.EfCore.Postgres` or `Persistence.Marten`.
 A host picks one of them as its main store; either may also be added a second time, for a named set
 of aggregates, as an ancillary store — see [0016](0016-one-store-per-aggregate-not-per-host.md). The
-rest follow from that choice or from whether the service talks to a broker.
+rest follow from that choice, from whether the service talks to a broker, or from whether its events
+carry personal data.
 
 ### How a command travels
 

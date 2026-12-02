@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain.Events;
 using GaWeCodes.Thessera.Domain.Naming;
@@ -8,16 +9,51 @@ namespace GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 /// <summary>
 /// Moves a domain event between its live form and the envelope it is stored and delivered in.
 /// </summary>
-/// <param name="registry">
-/// The catalogue of persisted event names, used to write the name and to resolve one back.
-/// </param>
 /// <remarks>
 /// Typed keys serialize as their bare value here, so an aggregate identity inside a stored event
 /// reads as <c>"…"</c> rather than as an object — the same rendering the rest of the family uses.
 /// </remarks>
-public sealed class DomainEventEnvelopeSerializer(DomainEventTypeRegistry registry)
+public sealed class DomainEventEnvelopeSerializer
 {
-    private static readonly JsonSerializerOptions SerializerOptions = EntityKeyJsonOptions.Create();
+    private readonly DomainEventTypeRegistry _registry;
+    private readonly JsonSerializerOptions _serializerOptions;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DomainEventEnvelopeSerializer"/> class.
+    /// </summary>
+    /// <param name="registry">
+    /// The catalogue of persisted event names, used to write the name and to resolve one back.
+    /// </param>
+    public DomainEventEnvelopeSerializer(DomainEventTypeRegistry registry)
+        : this(registry, [])
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DomainEventEnvelopeSerializer"/> class whose
+    /// payloads also pass through the registered serialization contributors.
+    /// </summary>
+    /// <param name="registry">
+    /// The catalogue of persisted event names, used to write the name and to resolve one back.
+    /// </param>
+    /// <param name="contributors">Extend the payload options after the typed-key converter.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="registry"/> or <paramref name="contributors"/> is <see langword="null"/>.
+    /// </exception>
+    public DomainEventEnvelopeSerializer(
+        DomainEventTypeRegistry registry,
+        IEnumerable<IJsonSerializationContributor> contributors)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(contributors);
+
+        _registry = registry;
+        _serializerOptions = EntityKeyJsonOptions.Create();
+        foreach (var contributor in contributors)
+        {
+            contributor.Apply(_serializerOptions);
+        }
+    }
 
     /// <summary>
     /// Serializes a domain event into an envelope.
@@ -47,8 +83,8 @@ public sealed class DomainEventEnvelopeSerializer(DomainEventTypeRegistry regist
         var eventType = domainEvent.GetType();
 
         return new DomainEventEnvelope(
-            registry.NameOf(eventType),
-            JsonSerializer.Serialize(domainEvent, eventType, SerializerOptions),
+            _registry.NameOf(eventType),
+            JsonSerializer.Serialize(domainEvent, eventType, _serializerOptions),
             eventId,
             aggregateName,
             aggregateId,
@@ -74,11 +110,11 @@ public sealed class DomainEventEnvelopeSerializer(DomainEventTypeRegistry regist
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
-        var eventType = registry.Resolve(envelope.EventName);
-        var domainEvent = JsonSerializer.Deserialize(envelope.Payload, eventType, SerializerOptions)
+        var eventType = _registry.Resolve(envelope.EventName);
+        var domainEvent = JsonSerializer.Deserialize(envelope.Payload, eventType, _serializerOptions)
             ?? throw new InvalidOperationException(
                 $"The domain event envelope payload deserialized to null for event name '{envelope.EventName}'.");
 
-        return registry.Upcast((IDomainEvent)domainEvent);
+        return _registry.Upcast((IDomainEvent)domainEvent);
     }
 }

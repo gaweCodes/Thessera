@@ -1,0 +1,45 @@
+#nullable enable
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.<Clone>$() -> GaWeCodes.Thessera.Gdpr.DataSubjectTombstone!
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.DataSubjectTombstone(string! SubjectId, System.DateTimeOffset ErasedAt) -> void
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.Deconstruct(out string! SubjectId, out System.DateTimeOffset ErasedAt) -> void
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.Equals(GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? other) -> bool
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.ErasedAt.get -> System.DateTimeOffset
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.ErasedAt.init -> void
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.SubjectId.get -> string!
+GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.SubjectId.init -> void
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.<Clone>$() -> GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject!
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.Deconstruct(out string! SubjectId) -> void
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.Equals(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? other) -> bool
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.EraseDataSubject(string! SubjectId) -> void
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.SubjectId.get -> string!
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.SubjectId.init -> void
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler.EraseDataSubjectHandler(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes) -> void
+GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler.Handle(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject! message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Gdpr.IDataSubjectEraser
+GaWeCodes.Thessera.Gdpr.IDataSubjectEraser.EraseAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Gdpr.IDataSubjectEraser.EraseAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader.FindKey(string! subjectId) -> byte[]?
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore.DeleteTombstonesErasedBeforeAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore.EraseAsync(string! subjectId, System.DateTimeOffset erasedAt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore.GetOrCreateKey(string! subjectId) -> byte[]!
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore.GetTombstonesAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<GaWeCodes.Thessera.Gdpr.DataSubjectTombstone!>!>!
+GaWeCodes.Thessera.GdprExtensions
+override GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.Equals(object? obj) -> bool
+override GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.GetHashCode() -> int
+override GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.ToString() -> string!
+override GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.Equals(object? obj) -> bool
+override GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.GetHashCode() -> int
+override GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.ToString() -> string!
+static GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.operator !=(GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? left, GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? right) -> bool
+static GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.operator ==(GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? left, GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? right) -> bool
+static GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.operator !=(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? left, GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? right) -> bool
+static GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.operator ==(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? left, GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? right) -> bool
+static GaWeCodes.Thessera.GdprExtensions.UseGdpr(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, string! keyStoreConnectionString, string! masterKey, System.TimeSpan tombstoneRetention, System.Func<string!, GaWeCodes.Thessera.Application.Cqrs.ICommand!>! eraseCommand) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+static GaWeCodes.Thessera.GdprExtensions.UseGdpr(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, System.Func<System.IServiceProvider!, GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore!>! keyStore, System.TimeSpan tombstoneRetention, System.Func<string!, GaWeCodes.Thessera.Application.Cqrs.ICommand!>! eraseCommand) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+static GaWeCodes.Thessera.GdprExtensions.UseGdprReadOnly(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, string! keyStoreConnectionString, string! masterKey) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+static GaWeCodes.Thessera.GdprExtensions.UseGdprReadOnly(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, System.Func<System.IServiceProvider!, GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader!>! keyReader) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!

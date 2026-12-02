@@ -1,0 +1,245 @@
+# GaWeCodes.Thessera.Gdpr
+
+Crypto-shredding for personal data that has to live in events. A field marked `[PersonalData]` is
+encrypted with a key that belongs to its data subject wherever the payload is persisted, and erasing
+the subject deletes that key. Every copy of the field — in the event stream, in the outbox, inbox
+and dead-letter storage, in another service that received it, and in every backup that does not
+also hold the key — becomes unreadable at once. Physical deletion cannot reach those copies; a key
+deletion does.
+
+**It is an addition, not the default.** Keeping personal data out of events, and erasing an
+aggregate through `RemoveAsync`, stays the default erasure. This package is for the case that
+default cannot reach: an event-sourced aggregate whose *state* is personal, so its events have to
+carry the data or the aggregate cannot be rehydrated. The decision is recorded in
+[ADR 0031](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md).
+
+## When you need this package
+
+- An event-sourced aggregate (Marten) keeps personal data — a birth date, a weight, a name — in its
+  events.
+- Integration events carry personal data to other services, and erasing the subject has to reach
+  their copies too.
+- Your backups of the data are kept longer than an erasure may take to become effective.
+
+## When you don't
+
+- Your events carry identities only. `RemoveAsync` already erases everything, and dead-letter
+  retention bounds the copies; there is nothing to shred.
+- The personal data lives in a state-stored aggregate (EF Core). Its columns are not encrypted yet;
+  its erasure is the physical deletion of `RemoveAsync`.
+- Your supervisory authority does not accept ciphertext without a key as erased. Then physical
+  deletion is your only erasure, and the data must stay out of events.
+
+## Install
+
+```bash
+dotnet add package GaWeCodes.Thessera.Gdpr
+```
+
+Requires .NET 10 (`net10.0`) and PostgreSQL for the default key store. Brings
+`GaWeCodes.Thessera.Wolverine` and `Npgsql`. The marking attributes live in
+`GaWeCodes.Thessera.Domain`, so the domain takes no dependency on this package or on cryptography.
+
+## Getting started
+
+### 1. Mark the personal fields and their subject
+
+```csharp
+using GaWeCodes.Thessera.Domain.Privacy;
+
+[EventName("patient-registered-v1")]
+public sealed record PatientRegistered(
+    [property: DataSubject] PatientId PatientId,
+    [property: PersonalData] string Name,
+    [property: PersonalData(Fallback = "1900-01-01")] DateOnly BirthDate) : DomainEvent;
+```
+
+`[DataSubject]` names whose key encrypts the type's personal fields: a typed key, a `Guid`, a
+non-negative `int` or `long`, or a non-empty `string`. Every type with a `[PersonalData]` property
+needs exactly one; a host whose domain events or subscribed integration events break that rule does
+not start, and the message names the type.
+
+`Fallback` is what the field reads as once its subject is erased, written in the form JSON turns
+into the property's type. Without one, the field reads as the default of its type. Either way a
+shredded event still deserializes, so streams stay rehydratable and projections, rebuilds and late
+consumers keep working.
+
+### 2. Register the command that erases a subject
+
+```csharp
+public sealed record ErasePatient(PatientId PatientId) : ICommand;
+
+public sealed class ErasePatientHandler(IRepository<Patient, PatientId> repository) : ICommandHandler<ErasePatient>
+{
+    public async Task<Result> HandleAsync(ErasePatient command, CancellationToken cancellationToken)
+    {
+        var patient = await repository.GetByIdAsync(command.PatientId, cancellationToken);
+        if (patient is not null)
+        {
+            patient.Erase();
+            await repository.RemoveAsync(patient, cancellationToken);
+        }
+
+        return Result.Success();
+    }
+}
+```
+
+The package decides *when* this command is sent, never *what* it removes. It must be idempotent: it
+is sent again at every start for as long as the subject's tombstone is retained, so a missing
+aggregate is success, not a failure. Where a subject spans several aggregates, let a domain-event
+policy fan the removal out.
+
+### 3. Wire the owning service
+
+```csharp
+using GaWeCodes.Thessera;
+
+builder.AddThessera(options =>
+{
+    options.AddHandlersFrom(typeof(ErasePatientHandler).Assembly);
+    options.AddDomainEventsFrom(typeof(Patient).Assembly);
+    options.UseMartenEventStore(writeConnectionString);
+
+    options.UseGdpr(
+        keyStoreConnectionString,
+        masterKey,
+        tombstoneRetention: TimeSpan.FromDays(90),
+        subjectId => new ErasePatient(new PatientId(Guid.Parse(subjectId))));
+});
+```
+
+The service that owns the subjects creates, deletes and tombstones their keys. It needs a store,
+because the erase command travels through the durable outbox.
+
+- `keyStoreConnectionString` points to a database **of its own**, never the aggregate store's.
+  There is no fallback: keys kept with the data would come back with every restore of it.
+- `masterKey` is 32 random bytes, Base64-encoded, from your secret store — for example
+  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))`, generated once. Every stored key
+  is wrapped under it, so a dump of the key store alone decrypts nothing. **Losing it loses every
+  personal field for good.**
+- `tombstoneRetention` is how long an erasure keeps being re-applied. Make it at least as long as
+  you keep your oldest backup of the data.
+- The last argument turns a subject's id — the `[DataSubject]` value as text — into the erase command
+  from step 2.
+
+### 4. Erase a subject
+
+```csharp
+public sealed class ForgetPatientHandler(IDataSubjectEraser eraser) : ICommandHandler<ForgetPatient>
+{
+    public async Task<Result> HandleAsync(ForgetPatient command, CancellationToken cancellationToken)
+    {
+        await eraser.EraseAsync(command.PatientId, cancellationToken);
+        return Result.Success();
+    }
+}
+```
+
+`EraseAsync` deletes the subject's key and writes its tombstone — the subject's id and the time of
+erasure — in one transaction of the key store, then sends the erase command. From that moment the
+subject's personal fields are ciphertext nobody can read, and writing new personal data for the
+subject is refused for as long as its tombstone is retained. Calling it twice is harmless.
+
+### 5. Wire a receiving service
+
+```csharp
+options.UseGdprReadOnly(ownersKeyStoreConnectionString, ownersMasterKey);
+```
+
+A key belongs to its subject, not to a service. A service that receives integration events with
+marked fields reads the owning service's keys and nothing else: it never creates, deletes or
+tombstones one, and never creates the schema. Read access to `thessera_keys.data_subject_keys`
+suffices. It depends on the owning key store being reachable to read a marked field, and it still
+handles the owner's removal event to delete whatever it derived and stored itself.
+
+### 6. Let something create the key store's schema
+
+The key store lives in the fixed schema `thessera_keys`. The owning host creates it when you say
+`ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)`, as Marten and Wolverine do with
+theirs. Otherwise create it in your migrations:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS thessera_keys;
+CREATE TABLE IF NOT EXISTS thessera_keys.data_subject_keys (
+    subject_id text PRIMARY KEY, wrapped_key bytea NOT NULL, created_at timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS thessera_keys.data_subject_tombstones (
+    subject_id text PRIMARY KEY, erased_at timestamptz NOT NULL);
+```
+
+A host whose key store lacks the schema does not start.
+
+## Operating it
+
+- **Back the key store up on its own, and never restore it with the data.** Restore it only when
+  it is itself lost. Erasures between its last backup and the loss are lost with it, so its backup
+  interval bounds that window.
+- **Restoring the data is safe.** At every start the owning host re-sends the erase command for
+  every tombstone still within retention, so a restored aggregate of an erased subject is gone
+  again once that command is handled. The start enqueues the commands and does not wait for them.
+  Every instance that starts does this; idempotence makes it safe and the retention bounds its cost.
+- **Tombstones expire.** At start, tombstones past `tombstoneRetention` are deleted.
+- **The key store is a record of subjects.** Its keys and tombstones hold pseudonymous ids, not the
+  data, and both are deleted in time — but their existence, retention and backups belong in your
+  records of processing.
+
+## How it behaves
+
+- **In memory, everything is plaintext.** The domain and every handler see the real values;
+  encryption happens only where Thessera's JSON serialization persists a payload — the Marten event
+  store and Wolverine's message storage, integration events included. The same ciphertext travels
+  across the broker into the receiving service.
+- **The persisted field** is an object holding a format version, the algorithm (AES-256-GCM), a key
+  version, the subject id, the nonce and the ciphertext. Its layout only grows, so the scheme can
+  change without rewriting history. Readers do not depend on the order of its properties —
+  PostgreSQL's `jsonb` reorders them.
+- **`null` is not encrypted.** A null field stays null; there is nothing personal in it.
+- **Data written before the package was wired** reads as it was stored, in plaintext. It is shredded
+  only by erasing the aggregate itself.
+- **Keys are cached for one minute per instance.** The instance that erases a subject forgets its
+  key at once; another instance, or a receiving service, may still decrypt for up to that minute.
+- **Each marked field costs** a key lookup — mostly a cache hit — and one cipher operation on
+  every write and read. Types without marked fields pay nothing.
+
+## Extending it
+
+The PostgreSQL table is the default key store, not the only one. To keep keys in a KMS or an HSM,
+implement `IDataSubjectKeyStore` — keys *and* tombstones, because a key deleted without its
+tombstone cannot be re-applied after a restore — and pass it to the `UseGdpr` overload that takes a
+factory. A receiving service implements `IDataSubjectKeyReader` and passes it to
+`UseGdprReadOnly`. Keys are 32 bytes; a key store that returns anything else stops the read with an
+error that names the subject.
+
+## Limits
+
+- **Read models still hold plaintext.** A projection that copied a marked field into its rows keeps
+  it until it handles the removal event; shredding does not reach what was copied out.
+- **EF Core state columns are not encrypted yet.** A state-stored aggregate's erasure is the
+  physical deletion of `RemoveAsync`.
+- **The marker alone protects nothing.** Without this package wired, a marked field is persisted in
+  plaintext.
+- **The legal footing**: ciphertext without its key is widely, but not universally, accepted as
+  erased. Check with your supervisory authority.
+- **`net10.0` only**, and **not trim-safe or AOT-safe**.
+
+## The family
+
+Our packages. Exactly two of them are a choice you make; the rest follow from it.
+
+- `GaWeCodes.Thessera.Domain` — aggregates, entities, domain events, typed keys, rules. BCL only.
+- `GaWeCodes.Thessera.Application` — CQRS, persistence and integration-event contracts,
+  `Result`/`Failure`. Contracts only, no runtime.
+- `GaWeCodes.Thessera.Core` — composition root, dispatcher, projections, startup checks. No Wolverine.
+- `GaWeCodes.Thessera.Wolverine` — the runtime that owns the outbox. Arrives with either store.
+- `GaWeCodes.Thessera.Persistence.EfCore.Postgres` — **store choice 1**: aggregates as state in PostgreSQL.
+- `GaWeCodes.Thessera.Persistence.Marten` — **store choice 2**: aggregates as an event stream in PostgreSQL.
+- `GaWeCodes.Thessera.Persistence.EfCore` — the database-agnostic half of choice 1; write your own driver here.
+- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
+- `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
+- `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events.
+- `GaWeCodes.Thessera.Testing` — convention checks and test helpers for all of the above.
+- `GaWeCodes.Thessera.Analyzers` — the compile-time twin of those conventions, in every host.
+
+## License
+
+MIT. Source, issues and the full documentation: <https://github.com/GaWeCodes/Thessera>.

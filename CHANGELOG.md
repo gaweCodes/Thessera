@@ -26,6 +26,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   state-stored patient and, through a policy, its event-sourced readings in one host.
   `ErasureWithMessaging` carries the erasure over RabbitMQ to a separate care service, which erases
   its own copy; its integration events carry the patient's id only.
+- `GaWeCodes.Thessera.Gdpr`, a new package that crypto-shreds personal data that has to live in
+  events. A property marked `[PersonalData]` — with `[DataSubject]` naming whose data it is — is
+  encrypted with a key per data subject wherever the Marten event store and Wolverine's message
+  storage persist a payload, integration events included. `UseGdpr` makes a host the owner of its
+  subjects' keys, kept in a PostgreSQL database of their own and wrapped under a master key;
+  `IDataSubjectEraser` deletes a subject's key, writes a tombstone and sends the erase command the
+  consumer registered, and every start re-sends it for each tombstone within retention.
+  `UseGdprReadOnly` lets a receiving service read the owner's keys. A shredded field reads as its
+  declared fallback, so streams stay rehydratable. See
+  [ADR 0031](docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md).
+- `PersonalDataAttribute` and `DataSubjectAttribute` in `GaWeCodes.Thessera.Domain.Privacy`, so a
+  domain marks its personal fields without depending on cryptography.
+- `ThesseraOptions.UseFeature(IFeatureAdapter)` lets a package add a cross-cutting feature through
+  `FeatureRegistrationContext`, and `IJsonSerializationContributor` lets it adjust the JSON options
+  that domain-event envelopes, the Marten event store and Wolverine's message storage share.
+  `DomainEventEnvelopeSerializer` gains a constructor that takes the contributors.
 
 ### Changed
 

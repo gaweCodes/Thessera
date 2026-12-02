@@ -172,6 +172,23 @@ announcing event is refused, because nothing could react to it. Unlike a soft de
 row that is still there — nothing of the aggregate remains in the store afterwards — see
 [0027](architecture/0027-an-aggregate-is-removed-through-its-repository.md).
 
+### Data subject, personal data
+
+The person a piece of data is about, in the GDPR's sense. A property marked `[PersonalData]` holds
+data about the subject that the same type's `[DataSubject]` property identifies; the subject's id
+is that property's value as text. Both attributes live in `Domain`, but only mark: without
+`GaWeCodes.Thessera.Gdpr` wired, a marked field is persisted in plaintext.
+
+### Crypto-shredding, erasure tombstone
+
+Erasing data by deleting the key it was encrypted with rather than the data itself, so that every
+copy — in the stream, the message storage, another service and every backup — becomes unreadable
+at once. `IDataSubjectEraser` deletes a subject's key and writes an erasure tombstone — the
+subject's id and the time of erasure — which makes every start send the erase command again until
+the tombstone's retention runs out. Not to be confused with Marten's stream tombstone under
+*Removal*, which deletes the events themselves — see
+[0031](architecture/0031-personal-data-in-events-is-crypto-shredded.md).
+
 ### Unit of work
 
 The commit boundary for one request: `IUnitOfWork.CommitAsync`. The built-in unit-of-work pipeline

@@ -34,6 +34,9 @@ example, and its limits.
   shared by both choices.
 - [`GaWeCodes.Thessera.Messaging.RabbitMq`](src/GaWeCodes.Thessera.Messaging.RabbitMq) — opt-in
   transport. Without one, no integration event leaves the service.
+- [`GaWeCodes.Thessera.Gdpr`](src/GaWeCodes.Thessera.Gdpr) — opt-in crypto-shredding: personal
+  data that has to live in events is encrypted per data subject, and erasing the subject shreds
+  every copy, backups included.
 - [`GaWeCodes.Thessera.Testing`](src/GaWeCodes.Thessera.Testing) — convention checks and test
   helpers for all of the above.
 - [`GaWeCodes.Thessera.Analyzers`](src/GaWeCodes.Thessera.Analyzers) — the compile-time twin of

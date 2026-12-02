@@ -24,8 +24,10 @@ public sealed class PublicSurfaceTests
 
     private static readonly Assembly Testing = typeof(PersistedSchema).Assembly;
 
+    private static readonly Assembly Gdpr = typeof(GdprExtensions).Assembly;
+
     private static readonly Assembly[] AllAssemblies =
-        [Core, WolverineAdapter, NpgsqlFaults, EfCore, EfCorePostgres, Marten, RabbitMq, Testing];
+        [Core, WolverineAdapter, NpgsqlFaults, EfCore, EfCorePostgres, Marten, RabbitMq, Testing, Gdpr];
 
     private static readonly string[] IntendedCoreApi =
     [
@@ -41,6 +43,9 @@ public sealed class PublicSurfaceTests
 
     private static readonly string[] IntendedCoreAdapterContract =
     [
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext",
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter",
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IRuntimeActivator",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IWiringSnapshot",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.RuntimeActivation",
@@ -117,8 +122,21 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.RabbitMqMessagingExtensions",
     ];
 
+    private static readonly string[] IntendedGdprApi =
+    [
+        "GaWeCodes.Thessera.GdprExtensions",
+        "GaWeCodes.Thessera.Gdpr.DataSubjectTombstone",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectEraser",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore",
+    ];
+
     private static readonly string[] ExtensionPoints =
     [
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter",
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IRuntimeActivator",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IWiringSnapshot",
         "GaWeCodes.Thessera.Core.Messaging.Transport.IMessagingTransportAdapter",
@@ -147,6 +165,8 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IIntegrationEventSinkFactory",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IntegrationEventSourceContext",
         "GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter",
+        "GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject",
+        "GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler",
     ];
 
     private static readonly string[] CodeGenerationTypesInTheCore =
@@ -170,6 +190,12 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter",
     ];
 
+    private static readonly string[] CodeGenerationTypesInGdpr =
+    [
+        "GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject",
+        "GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler",
+    ];
+
     public static TheoryData<string, string[]> PinnedSurfaces =>
         new()
         {
@@ -190,6 +216,7 @@ public sealed class PublicSurfaceTests
             { "GaWeCodes.Thessera.Persistence.EfCore.Postgres", IntendedEfCorePostgresApi },
             { "GaWeCodes.Thessera.Persistence.Marten", IntendedMartenApi },
             { "GaWeCodes.Thessera.Messaging.RabbitMq", IntendedRabbitMqApi },
+            { "GaWeCodes.Thessera.Gdpr", [.. IntendedGdprApi.Concat(CodeGenerationTypesInGdpr)] },
         };
 
     [Theory]
@@ -222,6 +249,7 @@ public sealed class PublicSurfaceTests
             .Concat(IntendedEfCorePostgresApi)
             .Concat(IntendedMartenApi)
             .Concat(IntendedRabbitMqApi)
+            .Concat(IntendedGdprApi)
             .ToArray();
 
         var leaked = AllAssemblies
@@ -245,7 +273,7 @@ public sealed class PublicSurfaceTests
     [Fact]
     public void TheCoreNamesNoSatelliteAssembly()
     {
-        var satellites = new[] { WolverineAdapter, EfCore, Marten, RabbitMq }
+        var satellites = new[] { WolverineAdapter, EfCore, Marten, RabbitMq, Gdpr }
             .Select(assembly => assembly.GetName().Name!)
             .ToArray();
 

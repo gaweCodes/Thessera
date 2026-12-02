@@ -47,6 +47,7 @@ public sealed class ThesseraOptions
     private readonly PersistenceRegistrar _persistence;
     private readonly MessagingRegistrar _messaging;
     private readonly ProvisioningRegistrar _provisioning;
+    private readonly FeatureRegistrar _features;
 
     internal ThesseraOptions(IServiceCollection services, PipelineBehaviorRegistry behaviorRegistry)
     {
@@ -54,6 +55,7 @@ public sealed class ThesseraOptions
         _persistence = new PersistenceRegistrar(services, Wiring.Persistence, Wiring.Provisioning, Wiring.Runtime);
         _messaging = new MessagingRegistrar(services, Wiring.Messaging, Wiring.Provisioning, Wiring.Runtime);
         _provisioning = new ProvisioningRegistrar(Wiring.Provisioning);
+        _features = new FeatureRegistrar(services, Wiring.Provisioning);
     }
 
     internal ThesseraWiringSettings Wiring { get; } = new();
@@ -245,6 +247,24 @@ public sealed class ThesseraOptions
         ArgumentNullException.ThrowIfNull(adapter);
 
         _messaging.UseTransport(adapter);
+        return this;
+    }
+
+    /// <summary>
+    /// Selects a feature that is neither a store nor a transport.
+    /// </summary>
+    /// <param name="adapter">The feature announcing itself.</param>
+    /// <returns>The same options, so calls can be chained.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="adapter"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">An adapter of the same type was already selected.</exception>
+    /// <remarks>
+    /// Normally reached through a feature package entry point rather than called directly.
+    /// </remarks>
+    public ThesseraOptions UseFeature(IFeatureAdapter adapter)
+    {
+        ArgumentNullException.ThrowIfNull(adapter);
+
+        _features.Use(adapter);
         return this;
     }
 
