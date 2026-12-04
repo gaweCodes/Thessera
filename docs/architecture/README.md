@@ -174,6 +174,15 @@ What the picture is trying to make obvious:
   How a dedicated package encrypts marked fields per data subject and turns erasure into a key
   deletion, for the aggregates whose event-sourced state is itself personal, and why erasures are
   re-applied at every start.
+- [0032 — An identity that must stay findable is keyed by a versioned HMAC pseudonym](0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md).
+  How an identity used as a key stays out of the stores without becoming unfindable, what a
+  pseudonym looks like on disk, and why re-keying after a new secret is the consumer's command.
+- [0033 — A command handler may read a read model for input to its one aggregate](0033-a-command-handler-may-read-a-read-model-for-input.md).
+  When a handler may read a value another aggregate owns, through which interface, and why not by
+  sending a query through `ISender`.
+- [0034 — An analyzer rule refuses a command handler a way to dispatch](0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md).
+  Why a nested command commits the outer command's changes early, and the `THSS0010` rule that
+  refuses `ISender`, `IServiceProvider` and `IServiceScopeFactory` in a command handler.
 
 ### How the repository is kept honest
 

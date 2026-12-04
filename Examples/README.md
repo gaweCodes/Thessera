@@ -33,7 +33,11 @@ events or cross the broker, it is crypto-shredded instead, as decided in
   to a second service, which erases its own copy.
 - [CryptoShredding](Erasure/CryptoShredding/README.md) encrypts a patient's personal fields in its
   events and in the integration event a second service reads, forgets the patient by deleting the
-  key, and removes the patient's stream again after a backup is restored.
+  key, and removes the patient's stream again after a backup is restored. It also keys a patient's
+  login by a keyed pseudonym
+  ([ADR 0032](../docs/architecture/0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md)),
+  so the login is found again on every sign-in without being stored, and moves it to a new secret on
+  sign-in.
 
 Every tier that defines a Thessera aggregate, including the MixedPersistence and Erasure examples, also
 references `GaWeCodes.Thessera.Analyzers` as a `PrivateAssets="all"` build-time dependency - it turns

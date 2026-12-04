@@ -7,7 +7,8 @@ namespace CryptoShredding;
 /// <summary>
 /// Removes the patient's stream. It runs once after every erasure and again at every start for as long
 /// as the tombstone is retained, so a patient that is already gone is success: that is how a stream
-/// that came back with a restored backup disappears again.
+/// that came back with a restored backup disappears again. Its logins are removed by
+/// <see cref="RemovePatientLoginsPolicy"/>.
 /// </summary>
 public sealed class ErasePatientHandler(IRepository<Patient, PatientId> repository) : ICommandHandler<ErasePatient>
 {

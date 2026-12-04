@@ -30,6 +30,12 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     /// </summary>
     public const string DefaultMasterKey = "V1uGqz3fDQDOV+ucyBCqnRiwiUM9rsy4RTm2DlVNYaQ=";
 
+    /// <summary>
+    /// A fixed pseudonym secret so the example starts without a secret store. Never use a secret from
+    /// source code outside an example: whoever holds it can test any guessed login against the store.
+    /// </summary>
+    public const string DefaultPseudonymSecret = "KIvFgAFQHiDL3bwyMca+Rle1pcwZOaPo0qR5pjFj1yw=";
+
     public const string ExchangeName = "thessera-crypto-shredding-example";
     public const string ContextName = "patients";
 
@@ -53,12 +59,14 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     /// <summary>
     /// Starts the patients host first, because it creates the key store's schema, then the care host,
     /// which only reads that schema. The key store and the care context get databases of their own,
-    /// named after the event store's with <c>_keys</c> and <c>_care</c> appended.
+    /// named after the event store's with <c>_keys</c> and <c>_care</c> appended. Without
+    /// <paramref name="pseudonymSecrets"/>, logins are keyed by <see cref="DefaultPseudonymSecret"/> as version 1.
     /// </summary>
     public static async Task<CryptoShreddingApplication> StartAsync(
         string? connectionString = null,
         Uri? rabbitMqUri = null,
         string? masterKey = null,
+        PseudonymSecrets? pseudonymSecrets = null,
         CancellationToken cancellationToken = default)
     {
         var selectedConnectionString = string.IsNullOrWhiteSpace(connectionString)
@@ -66,13 +74,15 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
             : connectionString;
         var selectedRabbitMqUri = rabbitMqUri ?? new Uri(DefaultRabbitMqUri);
         var selectedMasterKey = string.IsNullOrWhiteSpace(masterKey) ? DefaultMasterKey : masterKey;
+        var selectedPseudonymSecrets = pseudonymSecrets
+            ?? new PseudonymSecrets(1, new Dictionary<int, string> { [1] = DefaultPseudonymSecret });
 
         var keysConnectionString = WithDatabaseSuffix(selectedConnectionString, "_keys");
         var careConnectionString = WithDatabaseSuffix(selectedConnectionString, "_care");
 
         await EnsureDatabaseExistsAsync(keysConnectionString, cancellationToken).ConfigureAwait(false);
 
-        var host = await StartPatientsHostAsync(selectedConnectionString, keysConnectionString, selectedMasterKey, selectedRabbitMqUri, cancellationToken)
+        var host = await StartPatientsHostAsync(selectedConnectionString, keysConnectionString, selectedMasterKey, selectedPseudonymSecrets, selectedRabbitMqUri, cancellationToken)
             .ConfigureAwait(false);
 
         try
@@ -102,6 +112,16 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     public Task<Result<OperationResponse>> ForgetPatientAsync(Guid patientId, CancellationToken cancellationToken = default) =>
         SendAsync(new ForgetPatient(patientId), cancellationToken);
 
+    public Task<Result<OperationResponse>> LinkLoginAsync(Guid patientId, string issuer, string subject, CancellationToken cancellationToken = default) =>
+        SendAsync(new LinkLogin(patientId, issuer, subject), cancellationToken);
+
+    /// <summary>
+    /// Returns the id of the patient the login belongs to, re-keying the login when it was stored under
+    /// an older secret.
+    /// </summary>
+    public Task<Result<OperationResponse>> SignInAsync(string issuer, string subject, CancellationToken cancellationToken = default) =>
+        SendAsync(new SignIn(issuer, subject), cancellationToken);
+
     /// <summary>
     /// Rehydrates the patient from its stream; <see langword="null"/> when there is none. The fields
     /// read as plaintext while the key exists and as their fallbacks once it is deleted.
@@ -112,14 +132,20 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         var patient = await scope.ServiceProvider.GetRequiredService<IRepository<Patient, PatientId>>()
             .GetByIdAsync(new PatientId(patientId), cancellationToken)
             .ConfigureAwait(false);
-        return patient is null ? null : new PatientView(patientId, patient.Name, patient.BirthDate, patient.Kilograms);
+        return patient is null ? null : new PatientView(patientId, patient.Name, patient.BirthDate, patient.Kilograms, [.. patient.Logins.Select(login => login.Value)]);
     }
 
     /// <summary>
     /// Reads the patient's events as Marten stored them, bypassing every deserializer: the marked
     /// fields show up as ciphertext.
     /// </summary>
-    public async Task<IReadOnlyList<string>> ReadStoredEventsAsync(Guid patientId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> ReadStoredEventsAsync(Guid patientId, CancellationToken cancellationToken = default) =>
+        await ReadStoredEventsAsync(StreamKey(patientId), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Reads the events of any stream as Marten stored them; empty when the stream does not exist.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ReadStoredEventsAsync(string streamKey, CancellationToken cancellationToken = default)
     {
         var connection = new NpgsqlConnection(_connectionString);
         await using (connection.ConfigureAwait(false))
@@ -129,7 +155,7 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
             var command = new NpgsqlCommand("select data::text from public.mt_events where stream_id = @stream order by version", connection);
             await using (command.ConfigureAwait(false))
             {
-                command.Parameters.AddWithValue("stream", StreamKey(patientId));
+                command.Parameters.AddWithValue("stream", streamKey);
 
                 var stored = new List<string>();
                 var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -157,6 +183,11 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     /// </summary>
     public static string StreamKey(Guid patientId) => "patient/" + patientId;
 
+    /// <summary>
+    /// The id of a login's stream in Marten's tables.
+    /// </summary>
+    public static string LoginStreamKey(string login) => "login/" + login;
+
     public async ValueTask DisposeAsync()
     {
         await _care.DisposeAsync().ConfigureAwait(false);
@@ -168,6 +199,7 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         string connectionString,
         string keysConnectionString,
         string masterKey,
+        PseudonymSecrets pseudonymSecrets,
         Uri rabbitMqUri,
         CancellationToken cancellationToken)
     {
@@ -178,6 +210,7 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
             .UseMartenEventStore(connectionString)
             .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
             .UseGdpr(keysConnectionString, masterKey, TombstoneRetention, subjectId => new ErasePatient(Guid.Parse(subjectId)))
+            .UseKeyedPseudonyms(pseudonymSecrets.CurrentVersion, pseudonymSecrets.Secrets)
             .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
             .CustomizeWolverine(wolverine =>
             {

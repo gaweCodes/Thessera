@@ -1,7 +1,9 @@
 using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using GaWeCodes.Thessera.Gdpr;
 using GaWeCodes.Thessera.Gdpr.KeyStore;
+using GaWeCodes.Thessera.Gdpr.Pseudonyms;
 using GaWeCodes.Thessera.Gdpr.Setup;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +13,7 @@ namespace GaWeCodes.Thessera;
 
 /// <summary>
 /// The entry points that encrypt fields marked <c>[PersonalData]</c> with a key per data subject, so that
-/// erasing the subject shreds every persisted copy of them.
+/// erasing the subject shreds every persisted copy of them, and that pseudonymize identities used as keys.
 /// </summary>
 /// <remarks>
 /// Declared in the shared <c>GaWeCodes.Thessera</c> namespace rather than this package's own, so a
@@ -130,6 +132,33 @@ public static class GdprExtensions
         ArgumentNullException.ThrowIfNull(keyReader);
 
         return options.UseFeature(GdprFeatureAdapter.ReadOnly("UseGdprReadOnly", keyReader, postgresConnectionString: null));
+    }
+
+    /// <summary>
+    /// Registers an <see cref="IPseudonymizer"/> that computes keyed HMAC-SHA256 pseudonyms. Needs neither
+    /// <c>UseGdpr</c> nor a key store.
+    /// </summary>
+    /// <param name="options">The options being configured inside <c>AddThessera</c>.</param>
+    /// <param name="currentSecretVersion">The version new pseudonyms are computed with.</param>
+    /// <param name="secrets">
+    /// Every secret by version, each at least 32 random bytes, Base64-encoded, and none the master key.
+    /// Keep a replaced secret only for as long as pseudonyms computed with it still need re-keying.
+    /// </param>
+    /// <returns>The same <paramref name="options"/>, so calls can be chained.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="currentSecretVersion"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException">
+    /// A version is less than 1 or has no secret for the current version, a secret is not Base64 or
+    /// shorter than 32 bytes, or two versions share a secret.
+    /// </exception>
+    public static ThesseraOptions UseKeyedPseudonyms(
+        this ThesseraOptions options,
+        int currentSecretVersion,
+        IReadOnlyDictionary<int, string> secrets)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return options.UseFeature(new KeyedPseudonymsFeatureAdapter(HmacPseudonymizer.Create(currentSecretVersion, secrets)));
     }
 
     private static void EnsureOwnership(TimeSpan tombstoneRetention, Func<string, ICommand> eraseCommand)

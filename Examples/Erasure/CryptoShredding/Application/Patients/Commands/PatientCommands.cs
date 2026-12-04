@@ -17,3 +17,13 @@ public sealed record ForgetPatient(Guid PatientId) : ICommand<OperationResponse>
 /// after every erasure and again at every start while the patient's tombstone is retained.
 /// </summary>
 public sealed record ErasePatient(Guid PatientId) : ICommand;
+
+/// <summary>
+/// Lists a login on its patient. Sent only by <see cref="ListLoginOnPatientPolicy"/>.
+/// </summary>
+public sealed record AddPatientLogin(Guid PatientId, string Login) : ICommand;
+
+/// <summary>
+/// Takes a login off its patient's list. Sent only by <see cref="UnlistLoginOnPatientPolicy"/>.
+/// </summary>
+public sealed record RemovePatientLogin(Guid PatientId, string Login) : ICommand;

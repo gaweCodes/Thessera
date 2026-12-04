@@ -9,6 +9,9 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
+    private const string Issuer = "https://login.example.com";
+    private const string NewerPseudonymSecret = "KwjyGyLZcAfsPv6CZ8coMSg8zTlO0XSGSRjGzdasevs=";
+
     [Fact]
     public async Task RegisteringAPatient_StoresTheNameEncrypted_AndReadsItBackAsPlaintext()
     {
@@ -117,12 +120,111 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
         Assert.Equal(0L, await CountWolverineRowsMentioningAsync("wolverine_outgoing_envelopes", patientId));
     }
 
-    private async Task<CryptoShreddingApplication> StartAsync()
+    [Fact]
+    public async Task ALinkedLogin_IsStoredOnlyAsItsPseudonym_AndSignInFindsThePatient()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Ada Lovelace");
+        var subject = NewSubject();
+
+        Assert.True((await app.LinkLoginAsync(patientId, Issuer, subject, TestContext.Current.CancellationToken)).IsSuccess);
+        var signedIn = await app.SignInAsync(Issuer, subject, TestContext.Current.CancellationToken);
+
+        Assert.True(signedIn.IsSuccess);
+        Assert.Equal(patientId, signedIn.Value.Id);
+
+        var login = Assert.Single(await WaitForLoginsAsync(app, patientId, logins => logins.Count == 1));
+        Assert.StartsWith("1:", login, StringComparison.Ordinal);
+
+        var stored = (await app.ReadStoredEventsAsync(patientId, TestContext.Current.CancellationToken))
+            .Concat(await app.ReadStoredEventsAsync(CryptoShreddingApplication.LoginStreamKey(login), TestContext.Current.CancellationToken))
+            .ToList();
+        Assert.Contains(stored, data => data.Contains(login, StringComparison.Ordinal));
+        Assert.DoesNotContain(stored, data => data.Contains(subject, StringComparison.Ordinal));
+        Assert.DoesNotContain(stored, data => data.Contains(Issuer, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ALoginLinkedToOnePatient_IsRefusedForAnother()
+    {
+        await using var app = await StartAsync();
+        var first = await RegisterAsync(app, "Grace Hopper");
+        var second = await RegisterAsync(app, "Hedy Lamarr");
+        var subject = NewSubject();
+        Assert.True((await app.LinkLoginAsync(first, Issuer, subject, TestContext.Current.CancellationToken)).IsSuccess);
+
+        var refused = await app.LinkLoginAsync(second, Issuer, subject, TestContext.Current.CancellationToken);
+
+        Assert.False(refused.IsSuccess);
+        Assert.Equal("login.taken", Assert.Single(refused.Failures).Code);
+    }
+
+    [Fact]
+    public async Task SigningInUnderANewerSecret_MovesTheLoginToIt_AndRemovesTheOldOne()
+    {
+        var subject = NewSubject();
+        Guid patientId;
+        string oldLogin;
+        await using (var app = await StartAsync())
+        {
+            patientId = await RegisterAsync(app, "Katherine Johnson");
+            Assert.True((await app.LinkLoginAsync(patientId, Issuer, subject, TestContext.Current.CancellationToken)).IsSuccess);
+            oldLogin = Assert.Single(await WaitForLoginsAsync(app, patientId, logins => logins.Count == 1));
+        }
+
+        var rotated = new PseudonymSecrets(2, new Dictionary<int, string>
+        {
+            [1] = CryptoShreddingApplication.DefaultPseudonymSecret,
+            [2] = NewerPseudonymSecret,
+        });
+        await using var restarted = await StartAsync(rotated);
+
+        var signedIn = await restarted.SignInAsync(Issuer, subject, TestContext.Current.CancellationToken);
+
+        Assert.True(signedIn.IsSuccess);
+        Assert.Equal(patientId, signedIn.Value.Id);
+        var newLogin = Assert.Single(await WaitForLoginsAsync(restarted, patientId, logins => logins is [var only] && only != oldLogin));
+        Assert.StartsWith("2:", newLogin, StringComparison.Ordinal);
+        Assert.Empty(await restarted.ReadStoredEventsAsync(CryptoShreddingApplication.LoginStreamKey(oldLogin), TestContext.Current.CancellationToken));
+        Assert.NotEmpty(await restarted.ReadStoredEventsAsync(CryptoShreddingApplication.LoginStreamKey(newLogin), TestContext.Current.CancellationToken));
+
+        var again = await restarted.SignInAsync(Issuer, subject, TestContext.Current.CancellationToken);
+        Assert.Equal(patientId, again.Value.Id);
+        Assert.Equal([newLogin], (await restarted.FindPatientAsync(patientId, TestContext.Current.CancellationToken))!.Logins);
+    }
+
+    [Fact]
+    public async Task ForgettingAPatient_RemovesItsLogin()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Mary Jackson");
+        var subject = NewSubject();
+        Assert.True((await app.LinkLoginAsync(patientId, Issuer, subject, TestContext.Current.CancellationToken)).IsSuccess);
+        var login = Assert.Single(await WaitForLoginsAsync(app, patientId, logins => logins.Count == 1));
+
+        Assert.True((await app.ForgetPatientAsync(patientId, TestContext.Current.CancellationToken)).IsSuccess);
+        await WaitUntilAsync(async () => !(await app.SignInAsync(Issuer, subject, TestContext.Current.CancellationToken)).IsSuccess, "the policy to remove the patient's login");
+
+        var signedIn = await app.SignInAsync(Issuer, subject, TestContext.Current.CancellationToken);
+        Assert.Equal("login.not_found", Assert.Single(signedIn.Failures).Code);
+        Assert.Empty(await app.ReadStoredEventsAsync(CryptoShreddingApplication.LoginStreamKey(login), TestContext.Current.CancellationToken));
+    }
+
+    private async Task<CryptoShreddingApplication> StartAsync(PseudonymSecrets? pseudonymSecrets = null)
     {
         Assert.SkipUnless(postgres.Available, postgres.SkipReason);
         Assert.SkipUnless(rabbit.Available, rabbit.SkipReason);
-        return await CryptoShreddingApplication.StartAsync(postgres.ConnectionString, rabbit.ConnectionUri, cancellationToken: TestContext.Current.CancellationToken);
+        return await CryptoShreddingApplication.StartAsync(postgres.ConnectionString, rabbit.ConnectionUri, pseudonymSecrets: pseudonymSecrets, cancellationToken: TestContext.Current.CancellationToken);
     }
+
+    private static async Task<IReadOnlyList<string>> WaitForLoginsAsync(CryptoShreddingApplication app, Guid patientId, Func<IReadOnlyList<string>, bool> condition)
+    {
+        IReadOnlyList<string> logins = [];
+        await WaitUntilAsync(async () => condition(logins = (await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken))?.Logins ?? []), "the policy to update the patient's logins");
+        return logins;
+    }
+
+    private static string NewSubject() => "patient-" + Guid.NewGuid().ToString("N");
 
     private static async Task<Guid> RegisterAsync(CryptoShreddingApplication app, string name)
     {

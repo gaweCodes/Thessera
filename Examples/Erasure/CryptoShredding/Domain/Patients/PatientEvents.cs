@@ -23,8 +23,20 @@ public sealed record WeightRecorded(
     DateTimeOffset OccurredAt) : DomainEvent;
 
 /// <summary>
+/// Carries the pseudonym of a login now pointing to the patient. The pseudonym is not encrypted:
+/// erasing the patient has to find the login even after the patient's key is gone, and the pseudonym
+/// reveals nothing without its secret.
+/// </summary>
+[EventName("patient-login-added-v1")]
+public sealed record PatientLoginAdded(PatientId PatientId, LoginKey Login, DateTimeOffset OccurredAt) : DomainEvent;
+
+[EventName("patient-login-removed-v1")]
+public sealed record PatientLoginRemoved(PatientId PatientId, LoginKey Login, DateTimeOffset OccurredAt) : DomainEvent;
+
+/// <summary>
 /// Carries no personal data on purpose: it is raised again whenever a restored stream is erased, and
-/// by then the key that would encrypt a marked field is gone.
+/// by then the key that would encrypt a marked field is gone. It lists the patient's logins so that a
+/// policy can remove them without a lookup.
 /// </summary>
 [EventName("patient-erased-v1")]
-public sealed record PatientErased(PatientId PatientId, DateTimeOffset OccurredAt) : DomainEvent;
+public sealed record PatientErased(PatientId PatientId, IReadOnlyList<LoginKey> Logins, DateTimeOffset OccurredAt) : DomainEvent;

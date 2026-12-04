@@ -28,8 +28,9 @@ of the data subject named by the `[DataSubject]` property of the same type:
 - `PatientRegistered` encrypts the name and the birth date.
 - `WeightRecorded` encrypts the weight.
 - `PatientRegisteredIntegrationEvent` encrypts the name before it crosses the broker.
-- `PatientErased` and `PatientErasedIntegrationEvent` carry the id only, so they can still be written
-  once the key is gone.
+- `PatientErased` carries no personal data either, so it can still be written once the key is gone; it
+  lists the pseudonyms of the patient's logins, which reveal nothing without their secret.
+  `PatientErasedIntegrationEvent` carries the id only.
 
 "Show stored events" in the console menu prints the events as Marten stored them: every marked field
 is ciphertext. "Show patient" rehydrates the same events and shows plaintext, because the key still
@@ -77,6 +78,53 @@ The patients' keys are stored wrapped with a master key. The example ships a fix
 in `CryptoShreddingApplication.DefaultMasterKey` so it starts without a secret store. Never use a key
 from source code anywhere else: whoever holds it and a copy of the key store can read every personal
 field. Set `THESSERA_EXAMPLE_MASTER_KEY` to try another one; both services must use the same key.
+
+## Logins and keyed pseudonyms
+
+A patient can sign in through an identity provider. "Link login" stores which login belongs to which
+patient, and "Sign in" finds the patient again. The login's issuer and subject are personal data that
+the application must find again on every sign-in, so encrypting them with the patient's key does not
+work: the key is per patient, and the patient is exactly what the lookup is for. Instead the login is
+keyed by a pseudonym computed with `IPseudonymizer`, wired by `UseKeyedPseudonyms`, as decided in
+[ADR 0032](../../../docs/architecture/0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md):
+
+- `Login` is an event-sourced aggregate keyed by that pseudonym, so a login is unique and found again
+  with a single read; no event, stream id or backup holds the issuer or the subject.
+- The purpose `LoginPseudonym.Purpose` keeps these pseudonyms apart from any other the application
+  might compute from the same identity.
+- The patient lists the pseudonyms of its logins, unencrypted, and uses that list only to remove them
+  with it. Signing in never reads it.
+
+A command handler writes one aggregate, and the login and the patient are two, so the policies in
+`Application/Policies` carry each change across, as decided in
+[ADR 0028](../../../docs/architecture/0028-domain-event-policies-turn-an-event-into-commands.md):
+
+- `LoginLinked` lists the pseudonym on the patient, and `LoginUnlinked` takes it off again.
+- `PatientErased` carries the patient's pseudonyms, and one `RemoveLogin` is sent for each. That is
+  what removes the logins even after the patient's key is gone, including when an erasure is
+  re-applied to a restored backup.
+- Each command may run more than once, so listing a pseudonym already listed, taking off one that is
+  not, removing a login already gone, or updating a patient that no longer exists all succeed without
+  effect.
+
+This makes the patient's list eventually consistent: it shows a new login only once the policy has
+run. `LinkLogin` does not check that the patient exists, because that would read a second aggregate;
+a real system takes the patient id from a step that already proved it. A login linked in the moment
+its patient is erased can stay behind, because the erasure event did not list it yet.
+
+The pseudonym secret ships fixed in `CryptoShreddingApplication.DefaultPseudonymSecret`, for the same
+reason as the master key and with the same warning: whoever holds it can test any guessed login
+against the store.
+
+### Replacing the secret
+
+Start the application with a `PseudonymSecrets` that keeps the old secret under its version and makes
+a new one current. `SignIn` looks the login up under the current secret first, then under the older
+ones, and when it finds the login under an older one it moves it in the same unit of work: the old
+`Login` is removed and a new one is added under the current pseudonym. The policies then replace the
+pseudonym on the patient's list. `LinkLogin` checks every configured secret too, so a login linked
+before the change cannot be linked a second time. Once every login has signed in again — or the
+remaining ones were moved by a job of your own — drop the old secret.
 
 ## Running it
 

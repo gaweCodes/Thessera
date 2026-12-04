@@ -22,6 +22,12 @@ public sealed class Patient : EventSourcedAggregateRoot<PatientId, PatientState>
 
     public decimal? Kilograms => State.Kilograms;
 
+    /// <summary>
+    /// The pseudonyms of every login pointing to the patient. Used only to remove them with the
+    /// patient; signing in always goes through the login's own key.
+    /// </summary>
+    public IReadOnlyList<LoginKey> Logins => State.Logins;
+
     public long Version => State.Version;
 
     public static Patient Register(PatientId id, string name, DateOnly birthDate)
@@ -40,7 +46,27 @@ public sealed class Patient : EventSourcedAggregateRoot<PatientId, PatientState>
     }
 
     /// <summary>
+    /// Lists a login that now points to the patient. Listing one that is already listed changes
+    /// nothing, because the policy that adds it may run more than once.
+    /// </summary>
+    public void AddLogin(LoginKey login)
+    {
+        if (!State.Logins.Contains(login))
+        {
+            RaiseEvent(new PatientLoginAdded(Id, login, DateTimeOffset.UtcNow));
+        }
+    }
+
+    public void RemoveLogin(LoginKey login)
+    {
+        if (State.Logins.Contains(login))
+        {
+            RaiseEvent(new PatientLoginRemoved(Id, login, DateTimeOffset.UtcNow));
+        }
+    }
+
+    /// <summary>
     /// Announces the erasure; the caller then removes the stream through its repository.
     /// </summary>
-    public void Erase() => RaiseEvent(new PatientErased(Id, DateTimeOffset.UtcNow));
+    public void Erase() => RaiseEvent(new PatientErased(Id, State.Logins, DateTimeOffset.UtcNow));
 }

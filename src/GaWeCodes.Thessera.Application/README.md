@@ -2,7 +2,7 @@
 
 The contracts an application layer talks to: commands, queries and their handlers, the pipeline
 behaviour, `Result`/`Failure`, the repository and unit-of-work contracts, projection handlers,
-domain-event policies and the integration-event contracts. **Contracts only** — no dispatcher, no composition root, no store
+domain-event policies, the integration-event contracts and the pseudonym contract. **Contracts only** — no dispatcher, no composition root, no store
 choice. It depends on `GaWeCodes.Thessera.Domain` and on nothing else.
 
 **Why not just Wolverine?** Wolverine can already dispatch a message and give you an outbox. What it
@@ -161,6 +161,59 @@ eventually rather than in one transaction. Only the event is persisted; the comm
 again whenever the message is retried — including those that already succeeded — so they must be
 idempotent.
 
+### Reading another aggregate's value
+
+A command changes one aggregate, but may need a value another one owns — the person's time zone to
+decide which calendar day a measurement belongs to. Read it from a read model, through a narrow
+interface of your own injected beside the one repository:
+
+```csharp
+public sealed class RecordMeasurementHandler(
+    IRepository<MeasurementHistory, PersonId> histories,
+    IPersonTimeZones timeZones) : ICommandHandler<RecordMeasurement>
+{
+    public async Task<Result> HandleAsync(RecordMeasurement command, CancellationToken cancellationToken)
+    {
+        var timeZone = await timeZones.FindAsync(command.Person, cancellationToken).ConfigureAwait(false);
+        if (timeZone is null)
+        {
+            return Failure.NotFound("person.not_found", "No such person.");
+        }
+
+        var history = await histories.GetByIdAsync(command.Person, cancellationToken).ConfigureAwait(false);
+        history?.Record(command.Value, command.MeasuredAt, timeZone);
+
+        return Result.Success();
+    }
+}
+```
+
+The read model lags its source, so use this only for input that may be briefly stale, never to
+enforce a rule across aggregates. The interface only reads, and its implementation reads without
+tracking, so the command's commit cannot write what it loaded. A query through `ISender` is not an
+alternative: it runs in the command's own scope, and the same sender would let a nested command
+commit the outer one early. `THSS0010` in `GaWeCodes.Thessera.Analyzers` therefore fails the build
+for a command handler that injects `ISender`, `IServiceProvider` or `IServiceScopeFactory`
+([ADR 0034](../../docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md)).
+[ADR 0033](../../docs/architecture/0033-a-command-handler-may-read-a-read-model-for-input.md) sets
+out the limits and the alternatives — passing the value in the command, or copying it into the
+aggregate through a policy.
+
+### Pseudonyms
+
+Where an identity has to be a key — an identity provider's issuer and subject, mapped to an
+identifier of your own — key by an `IPseudonymizer` pseudonym rather than the identity, so the
+identity never reaches the stores, the messages or the backups:
+
+```csharp
+var pseudonym = pseudonymizer.Compute("sign-in", command.Issuer, command.Subject);
+var login = await logins.FindAsync(new LoginKey(pseudonym.Value), cancellationToken).ConfigureAwait(false);
+```
+
+The contract lives here so a handler does not depend on cryptography; `UseKeyedPseudonyms` in
+[`GaWeCodes.Thessera.Gdpr`](../GaWeCodes.Thessera.Gdpr/README.md#keyed-pseudonyms) implements it and
+explains the secret and its replacement.
+
 ## Two contracts worth reading before you depend on them
 
 **`FailureCategory` is allowed to grow.** It has five members today — `Validation`, `BusinessRule`,
@@ -193,6 +246,7 @@ and it is deliberately independent of the CLR type the attribute happens to sit 
   repositories in the two store packages.
 - An integration-event topic's context segment is checked against the host's registered context:
   only once a messaging transport has called `UseTransport` (`GaWeCodes.Thessera.Core`).
+- `IPseudonymizer` resolves only once `UseKeyedPseudonyms` (`GaWeCodes.Thessera.Gdpr`) is wired.
 
 ## Limits
 

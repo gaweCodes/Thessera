@@ -19,8 +19,9 @@ boot or a test a project happened to include.
   constructor is absent or not private, a child entity with a constructor that is not internal, an
   aggregate- or entity-state that names the wrong type as itself, a command handler that
   dispatches to more than one aggregate type, a command handler that injects a store's raw
-  session directly instead of `IRepository<,>`, or an aggregate or child entity that raises a
-  retired domain event caught while you are writing the type — not the first time a repository,
+  session directly instead of `IRepository<,>`, an aggregate or child entity that raises a
+  retired domain event, or a command handler that can dispatch another command or query from
+  inside its own caught while you are writing the type — not the first time a repository,
   the event-catalogue build, or the first applied event touches it.
 - You maintain more than one host or more than one team writes aggregates, and want the same
   rules enforced identically everywhere without relying on everyone remembering to write (and run)
@@ -62,6 +63,7 @@ added to your build output, and nothing needs a version bump when the rest of th
 | `THSS0007` | A command handler whose constructor injects `IRepository<TAggregate, TKey>` for more than one distinct aggregate type. |
 | `THSS0008` | A command handler whose constructor injects an EF Core `DbContext`-derived type or a Marten `IDocumentSession` directly, instead of only `IRepository<TAggregate, TKey>`. |
 | `THSS0009` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose argument implements `IRetiredDomainEvent<TSuccessor>` — the compile-time twin of the exception `RaiseEvent` throws. |
+| `THSS0010` | A command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory` — any of which can dispatch another command or query from inside the command and commit its unit of work early. |
 
 Every rule is `Error` severity and enabled by default — a build with one of these violations does not
 merely warn, it fails, the same way a build with a missing `using` fails. All rules read their types
@@ -71,14 +73,17 @@ directly off the compilation being built, by metadata name and owning assembly
 `GaWeCodes.Thessera.Domain` (or, for THSS0007/THSS0008, EF Core or Marten) from this package's own
 code. A same-named type in another assembly is therefore ignored; a compilation that does not
 reference the relevant type at all resolves nothing and the rule silently reports zero diagnostics
-for it.
+for it. `THSS0010` resolves the command-handler contracts the same way, and recognises the three
+injected types by their full name — `ISender`, `System.IServiceProvider` and
+`Microsoft.Extensions.DependencyInjection.IServiceScopeFactory`.
 
 Read the reasoning behind each rule in
 [ADR 0014](../../docs/architecture/0014-a-compile-time-analyzer-catches-four-startup-checks.md),
 [ADR 0015](../../docs/architecture/0015-two-more-analyzer-rules-catch-self-binding.md),
 [ADR 0016](../../docs/architecture/0016-one-store-per-aggregate-not-per-host.md),
-[ADR 0018](../../docs/architecture/0018-analyzer-catches-unit-of-work-bypass.md) and
-[ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md).
+[ADR 0018](../../docs/architecture/0018-analyzer-catches-unit-of-work-bypass.md),
+[ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md) and
+[ADR 0034](../../docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md).
 
 ## What this deliberately does not check
 
@@ -153,6 +158,30 @@ public void Record(decimal value) => RaiseEvent(new ReadingRecorded(Id, value));
 
 // Compiles cleanly.
 public void Record(decimal value) => RaiseEvent(new ReadingRecordedV2(Id, value, Unit: "mmol/L"));
+```
+
+```csharp
+// THSS0010: the nested command commits this command's unit of work early.
+public sealed class RecordReadingHandler(IRepository<Reading, ReadingId> readings, ISender sender)
+    : ICommandHandler<RecordReading>
+{
+    public async Task<Result> HandleAsync(RecordReading command, CancellationToken cancellationToken)
+    {
+        // ... record the reading, then send UpdateDailyAverage through `sender`.
+    }
+}
+
+// Compiles cleanly: a policy reacts to ReadingRecorded and sends UpdateDailyAverage in a scope of its own.
+public sealed class RecordReadingHandler(IRepository<Reading, ReadingId> readings)
+    : ICommandHandler<RecordReading>
+{
+    public async Task<Result> HandleAsync(RecordReading command, CancellationToken cancellationToken)
+    {
+        var reading = await readings.GetByIdAsync(command.ReadingId, cancellationToken);
+        reading!.Record(command.Value);
+        return Result.Success();
+    }
+}
 ```
 
 ## Limits

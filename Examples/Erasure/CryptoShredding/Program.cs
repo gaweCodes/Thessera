@@ -21,6 +21,8 @@ while (true)
     Console.WriteLine("4) Show stored events");
     Console.WriteLine("5) Show care plan");
     Console.WriteLine("6) Forget patient");
+    Console.WriteLine("7) Link login");
+    Console.WriteLine("8) Sign in");
     Console.WriteLine("0) Exit");
     Console.Write("Select: ");
 
@@ -104,6 +106,29 @@ while (true)
             {
                 PrintEnvelope(ResultEnvelope.FromFailure("ForgetPatient", "id.invalid", "Enter a patient id."));
             }
+            break;
+        case "7":
+            Console.Write("Patient id: ");
+            var linkText = Console.ReadLine();
+            Console.Write("Issuer: ");
+            var linkIssuer = Console.ReadLine() ?? string.Empty;
+            Console.Write("Subject: ");
+            var linkSubject = Console.ReadLine() ?? string.Empty;
+            if (Guid.TryParse(linkText, out var linkId))
+            {
+                Print("LinkLogin", await app.LinkLoginAsync(linkId, linkIssuer, linkSubject));
+            }
+            else
+            {
+                PrintEnvelope(ResultEnvelope.FromFailure("LinkLogin", "id.invalid", "Enter a patient id."));
+            }
+            break;
+        case "8":
+            Console.Write("Issuer: ");
+            var signInIssuer = Console.ReadLine() ?? string.Empty;
+            Console.Write("Subject: ");
+            var signInSubject = Console.ReadLine() ?? string.Empty;
+            Print("SignIn", await app.SignInAsync(signInIssuer, signInSubject));
             break;
         case "0":
             return;

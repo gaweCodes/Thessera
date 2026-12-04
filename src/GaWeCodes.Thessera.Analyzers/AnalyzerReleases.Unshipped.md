@@ -11,3 +11,4 @@ THSS0006 | Thessera.Design | Error | Non-abstract type deriving from `EntityStat
 THSS0007 | Thessera.Design | Error | Command handler whose constructor injects `IRepository<TAggregate, TKey>` for more than one distinct aggregate type.
 THSS0008 | Thessera.Design | Error | Command handler whose constructor injects an EF Core `DbContext`-derived type or a Marten `IDocumentSession` directly, instead of only `IRepository<TAggregate, TKey>`.
 THSS0009 | Thessera.Design | Error | Call to `RaiseEvent` on an aggregate or child entity whose argument is a domain event implementing `IRetiredDomainEvent<TSuccessor>`.
+THSS0010 | Thessera.Design | Error | Command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory`, any of which can dispatch another command or query from inside the command.

@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Crypto-shredding for Thessera: fields marked [PersonalData] are encrypted with a key per data subject wherever events and messages are persisted, and erasing the subject deletes the key, so every copy - backups included - becomes unreadable. Keys live in PostgreSQL, wrapped under a master key.</Description>
-    <PackageTags>gdpr;crypto-shredding;privacy;personal-data;encryption;event-sourcing</PackageTags>
+    <Description>Crypto-shredding for Thessera: fields marked [PersonalData] are encrypted with a key per data subject wherever events and messages are persisted, and erasing the subject deletes the key, so every copy - backups included - becomes unreadable. Keys live in PostgreSQL, wrapped under a master key. Identities that must stay findable are keyed by versioned HMAC pseudonyms instead.</Description>
+    <PackageTags>gdpr;crypto-shredding;privacy;personal-data;encryption;event-sourcing;pseudonymization</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

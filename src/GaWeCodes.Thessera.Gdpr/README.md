@@ -13,6 +13,8 @@ default cannot reach: an event-sourced aggregate whose *state* is personal, so i
 carry the data or the aggregate cannot be rehydrated. The decision is recorded in
 [ADR 0031](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md).
 
+It also keys an identity that must stay findable — an identity provider's issuer and subject, say —
+by a keyed pseudonym instead of the identity itself; see [Keyed pseudonyms](#keyed-pseudonyms).
 ## When you need this package
 
 - An event-sourced aggregate (Marten) keeps personal data — a birth date, a weight, a name — in its
@@ -20,6 +22,8 @@ carry the data or the aggregate cannot be rehydrated. The decision is recorded i
 - Integration events carry personal data to other services, and erasing the subject has to reach
   their copies too.
 - Your backups of the data are kept longer than an erasure may take to become effective.
+- An identity has to be a key — unique, and loadable by — but must not reach the stores, the
+  messages or the backups in plaintext.
 
 ## When you don't
 
@@ -220,6 +224,64 @@ factory. Its `GetOrCreateKey` throws `DataSubjectErasedException` for a subject 
 receiving service implements `IDataSubjectKeyReader` and passes it to
 `UseGdprReadOnly`. Keys are 32 bytes; a key store that returns anything else stops the read with an
 error that names the subject.
+
+## Keyed pseudonyms
+
+An encrypted value cannot be a key: the same identity does not encrypt to the same value twice, so
+nothing can be loaded by it. A keyed pseudonym can. It is an HMAC-SHA256 of the identity under a
+secret of yours — the same identity always gives the same pseudonym, but without the secret it
+can neither be computed nor traced back. The decision is recorded in
+[ADR 0032](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md).
+
+Wire it with every secret you hold, by version, and name the one to compute with:
+
+```csharp
+builder.Services.AddThessera(options => options
+    .UseKeyedPseudonyms(
+        currentSecretVersion: 1,
+        secrets: new Dictionary<int, string> { [1] = builder.Configuration["Pseudonyms:Secret1"]! }));
+```
+
+A secret is at least 32 random bytes, Base64-encoded, such as `openssl rand -base64 32` prints. It
+needs neither a key store nor messaging, and it combines with `UseGdpr` and `UseGdprReadOnly`.
+
+A handler takes `IPseudonymizer` from `GaWeCodes.Thessera.Application.Privacy` — the contract lives
+in `Application`, so the handler's project does not depend on this package — and keys by the
+pseudonym's `Value`:
+
+```csharp
+var pseudonym = pseudonymizer.Compute("sign-in", command.Issuer, command.Subject);
+var login = await logins.FindAsync(new LoginKey(pseudonym.Value), cancellationToken);
+```
+
+- **The purpose is mandatory.** It keeps pseudonyms of one identity for different uses unlinkable;
+  keep it constant once you persist pseudonyms under it.
+- **The parts are hashed as given.** Normalize case or Unicode form first if your identity provider
+  treats them as equal; an OpenID Connect `sub` is case-sensitive, so it is usually left alone.
+- **`Value` is `<version>:<hash>`.** Persist it as it is; `Pseudonym.Parse` reads it back. The format
+  only grows.
+
+### Replacing the secret
+
+Replace a secret when it leaked, not on a schedule: every stored pseudonym has to be re-keyed.
+
+1. Add the new secret under the next version on every instance, and leave `currentSecretVersion`
+   alone. A secret newer than the current one is allowed, so a rolling deployment can stage it.
+2. Switch `currentSecretVersion` to it, in one short step — while instances disagree, a first
+   sign-in on each of two of them can create two entries for one identity.
+3. Re-key on use: look up under `Compute` first, and on a miss under each pseudonym of
+   `ComputeUnderEverySecret`. On a hit under an older version, remove the old entry through
+   `RemoveAsync` and add it under the current pseudonym, in the same command. `SecretVersion` says
+   which entries are still due.
+4. Remove the old secret once nothing keyed under it is left that you still need to find.
+
+### Operating it
+
+- **Back the secret up like the master key** — apart from the data. Losing every copy loses every
+  mapping keyed under it; nothing can be found again.
+- **Keep it apart from the master key.** They are replaced, leaked and backed up independently.
+- **A pseudonym is still personal data.** Whoever holds the secret can recompute it from a known
+  identity. Erase it with what it identifies, through `RemoveAsync`.
 
 ## Limits
 

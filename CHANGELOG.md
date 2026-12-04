@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `IPseudonymizer` and `Pseudonym` in `GaWeCodes.Thessera.Application.Privacy`, implemented by
+  `UseKeyedPseudonyms` in `GaWeCodes.Thessera.Gdpr`: a keyed HMAC-SHA256 pseudonym of an identity,
+  for a key that must stay findable without the identity reaching the stores, the messages or the
+  backups. A pseudonym persists as `<version>:<hash>`; several secret versions can be configured,
+  and `ComputeUnderEverySecret` lets a consumer find and re-key what an older secret produced. See
+  [ADR 0032](docs/architecture/0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md).
+- The Application README documents how a command handler reads a value another aggregate owns:
+  from a read model, through a narrow read-only interface injected beside its one repository, for
+  input that may be briefly stale — not through `ISender`. See
+  [ADR 0033](docs/architecture/0033-a-command-handler-may-read-a-read-model-for-input.md).
+- A Roslyn analyzer rule, `THSS0010`, in `GaWeCodes.Thessera.Analyzers`: fails the build for a
+  command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory`.
+  A command sent from inside a handler commits the outer command's unit of work early; the other two
+  reach the same sender, or a second transaction. A handler that injects one of them no longer
+  builds. See
+  [ADR 0034](docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md).
+- The CryptoShredding example links a patient's login, keyed by a pseudonym, and removes it with the
+  patient through domain-event policies.
+
 ## [1.0.0-rc.2] - 2026-12-02
 
 ### Added

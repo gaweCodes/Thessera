@@ -189,6 +189,16 @@ the tombstone's retention runs out. Not to be confused with Marten's stream tomb
 *Removal*, which deletes the events themselves — see
 [0031](architecture/0031-personal-data-in-events-is-crypto-shredded.md).
 
+### Keyed pseudonym, secret version
+
+A deterministic HMAC of an identity under a secret, used where the identity itself would be a key:
+the same identity always gives the same pseudonym, but without the secret it can neither be
+computed nor traced back. `IPseudonymizer` computes it for a purpose, so pseudonyms of one identity
+for different uses do not link. Its persisted form, `<version>:<hash>`, names the secret version it
+was computed with; one computed under an older version is re-keyed by the consumer. Unlike
+crypto-shredding it is erased by removing it — see
+[0032](architecture/0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md).
+
 ### Unit of work
 
 The commit boundary for one request: `IUnitOfWork.CommitAsync`. The built-in unit-of-work pipeline
