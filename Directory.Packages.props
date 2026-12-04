@@ -7,7 +7,7 @@
 
   <ItemGroup>
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
-    <PackageVersion Include="Marten" Version="[9.63.0, 10.0.0)" />
+    <PackageVersion Include="Marten" Version="[9.64.0, 10.0.0)" />
     <PackageVersion Include="Microsoft.CodeAnalysis" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.9.0" />
@@ -42,13 +42,13 @@
     <PackageVersion Include="Testcontainers.Kafka" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
-    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="[6.65.1, 7.0.0)" />
-    <PackageVersion Include="WolverineFx.Kafka" Version="6.65.1" />
-    <PackageVersion Include="WolverineFx.Marten" Version="[6.65.1, 7.0.0)" />
-    <PackageVersion Include="WolverineFx.Postgresql" Version="[6.65.1, 7.0.0)" />
-    <PackageVersion Include="WolverineFx.RabbitMQ" Version="[6.65.1, 7.0.0)" />
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="[6.65.1, 7.0.0)" />
-    <PackageVersion Include="WolverineFx.Sqlite" Version="6.65.1" />
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="[6.67.0, 7.0.0)" />
+    <PackageVersion Include="WolverineFx.Kafka" Version="6.67.0" />
+    <PackageVersion Include="WolverineFx.Marten" Version="[6.67.0, 7.0.0)" />
+    <PackageVersion Include="WolverineFx.Postgresql" Version="[6.67.0, 7.0.0)" />
+    <PackageVersion Include="WolverineFx.RabbitMQ" Version="[6.67.0, 7.0.0)" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="[6.67.0, 7.0.0)" />
+    <PackageVersion Include="WolverineFx.Sqlite" Version="6.67.0" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
