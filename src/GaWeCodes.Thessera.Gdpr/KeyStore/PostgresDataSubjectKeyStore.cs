@@ -42,6 +42,21 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
         return command.ExecuteScalar() is byte[] wrapped ? masterKey.Unwrap(subjectId, wrapped) : null;
     }
 
+    public async ValueTask<byte[]?> FindKeyAsync(string subjectId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(subjectId);
+
+        var command = _dataSource.CreateCommand(SelectKey);
+        await using (command.ConfigureAwait(false))
+        {
+            command.Parameters.AddWithValue("subject", subjectId);
+
+            return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] wrapped
+                ? masterKey.Unwrap(subjectId, wrapped)
+                : null;
+        }
+    }
+
     public byte[] GetOrCreateKey(string subjectId)
     {
         ArgumentException.ThrowIfNullOrEmpty(subjectId);

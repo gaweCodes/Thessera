@@ -62,6 +62,18 @@ public sealed class DataSubjectKeyCheckTests
         Assert.False(await check.HasKeyAsync(patient, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task HasKeyAsync_AsksTheReadersAsynchronousLookup()
+    {
+        var services = new ServiceCollection();
+        services.AddThessera(options => options
+            .AddDomainEventsFrom(typeof(PatientRegistered).Assembly)
+            .UseGdprReadOnly(_ => new AsynchronousOnlyReader()));
+        using var provider = services.BuildServiceProvider();
+
+        Assert.True(await Check(provider).HasKeyAsync(NewPatient(), TestContext.Current.CancellationToken));
+    }
+
     private static PatientId NewPatient() => new(Guid.NewGuid());
 
     private static IDataSubjectKeyCheck Check(IServiceProvider provider) =>
@@ -86,4 +98,13 @@ public sealed class DataSubjectKeyCheckTests
     }
 
     private sealed record ForgetPatient(string SubjectId) : ICommand;
+
+    private sealed class AsynchronousOnlyReader : IDataSubjectKeyReader
+    {
+        public byte[]? FindKey(string subjectId) =>
+            throw new InvalidOperationException("The check must not block on the synchronous lookup.");
+
+        public ValueTask<byte[]?> FindKeyAsync(string subjectId, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<byte[]?>(new byte[32]);
+    }
 }

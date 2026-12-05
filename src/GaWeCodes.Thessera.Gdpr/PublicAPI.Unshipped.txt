@@ -30,6 +30,7 @@ GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck.HasKeyAsync(GaWeCodes.Thessera.Doma
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck.HasKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader.FindKey(string! subjectId) -> byte[]?
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader.FindKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore.DeleteTombstonesErasedBeforeAsync(System.DateTimeOffset cutoff, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore.EraseAsync(string! subjectId, System.DateTimeOffset erasedAt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

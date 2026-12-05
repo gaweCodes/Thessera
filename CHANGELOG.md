@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [ADR 0036](docs/architecture/0036-a-mapping-left-behind-by-an-erasure-is-repaired-on-read-and-swept.md)
   records how a mapping an erasure did not reach is repaired on read and swept with it; the
   CryptoShredding example does both for its logins.
+- `IDataSubjectKeyReader.FindKeyAsync`, a default interface member that calls `FindKey` and that the
+  PostgreSQL key store implements with an asynchronous query. `IDataSubjectKeyCheck` uses it, so it
+  no longer blocks on the key store. A custom key reader keeps working unchanged. See
+  [ADR 0037](docs/architecture/0037-a-key-reader-finds-a-key-asynchronously.md).
 - `IPseudonymizer` and `Pseudonym` in `GaWeCodes.Thessera.Application.Privacy`, implemented by
   `UseKeyedPseudonyms` in `GaWeCodes.Thessera.Gdpr`: a keyed HMAC-SHA256 pseudonym of an identity,
   for a key that must stay findable without the identity reaching the stores, the messages or the

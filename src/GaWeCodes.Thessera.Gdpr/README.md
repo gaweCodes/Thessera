@@ -231,7 +231,10 @@ tombstone cannot be re-applied after a restore — and pass it to the `UseGdpr` 
 factory. Its `GetOrCreateKey` throws `DataSubjectErasedException` for a subject with a tombstone. A
 receiving service implements `IDataSubjectKeyReader` and passes it to
 `UseGdprReadOnly`. Keys are 32 bytes; a key store that returns anything else stops the read with an
-error that names the subject.
+error that names the subject. Serialization calls the synchronous `FindKey`; `IDataSubjectKeyCheck`
+calls `FindKeyAsync`, which by default calls `FindKey` — implement it too if your lookup does I/O, so
+the check does not block, as decided in
+[ADR 0037](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0037-a-key-reader-finds-a-key-asynchronously.md).
 
 ## Keyed pseudonyms
 

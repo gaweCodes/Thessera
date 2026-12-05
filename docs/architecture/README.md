@@ -189,6 +189,9 @@ What the picture is trying to make obvious:
 - [0036 — A mapping left behind by an erasure is repaired on read and swept](0036-a-mapping-left-behind-by-an-erasure-is-repaired-on-read-and-swept.md).
   How a mapping that an erasure's event did not reach is found through `IDataSubjectKeyCheck` and
   removed when it is next read or by a periodic sweep, and why not by a saga.
+- [0037 — A key reader finds a key asynchronously, by default through its synchronous lookup](0037-a-key-reader-finds-a-key-asynchronously.md).
+  Why `IDataSubjectKeyReader` gains `FindKeyAsync` as a default interface member, why serialization
+  keeps the synchronous `FindKey`, and why the check does not recognize the PostgreSQL store instead.
 
 ### How the repository is kept honest
 

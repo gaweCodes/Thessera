@@ -16,4 +16,21 @@ public interface IDataSubjectKeyReader
     /// <param name="subjectId">The subject, as its formatted id.</param>
     /// <returns>The 32-byte key, or <see langword="null"/> when the subject never had one or was erased.</returns>
     byte[]? FindKey(string subjectId);
+
+    /// <summary>
+    /// Finds the subject's key without blocking, for callers outside serialization.
+    /// </summary>
+    /// <remarks>
+    /// The default calls <see cref="FindKey"/>; a reader that does I/O implements it asynchronously. Not
+    /// cached.
+    /// </remarks>
+    /// <param name="subjectId">The subject, as its formatted id.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The 32-byte key, or <see langword="null"/> when the subject never had one or was erased.</returns>
+    ValueTask<byte[]?> FindKeyAsync(string subjectId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(FindKey(subjectId));
+    }
 }

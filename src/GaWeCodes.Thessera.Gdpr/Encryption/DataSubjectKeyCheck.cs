@@ -12,11 +12,10 @@ internal sealed class DataSubjectKeyCheck(IDataSubjectKeyReader reader) : IDataS
         return HasKeyAsync(EntityKeyFormatter.GetKeyValue(subject), cancellationToken);
     }
 
-    public Task<bool> HasKeyAsync(string subjectId, CancellationToken cancellationToken)
+    public async Task<bool> HasKeyAsync(string subjectId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(subjectId);
-        cancellationToken.ThrowIfCancellationRequested();
 
-        return Task.FromResult(reader.FindKey(subjectId) is not null);
+        return await reader.FindKeyAsync(subjectId, cancellationToken).ConfigureAwait(false) is not null;
     }
 }

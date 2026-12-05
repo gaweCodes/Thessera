@@ -51,6 +51,21 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
+    public async Task FindingAKeyAsynchronously_ReadsTheKeyOrNothing_AndHonoursCancellation()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var subject = Guid.NewGuid().ToString();
+        await using var owner = await OwningAsync(fixture.ConnectionString, GdprTestSupport.MasterKey);
+        var store = owner.GetRequiredService<IDataSubjectKeyStore>();
+        var key = store.GetOrCreateKey(subject);
+
+        Assert.Equal(key, await store.FindKeyAsync(subject, TestContext.Current.CancellationToken));
+        Assert.Null(await store.FindKeyAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await store.FindKeyAsync(subject, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public async Task AKeyWrappedWithAnotherMasterKey_CannotBeRead()
     {
         Assert.SkipUnless(fixture.Available, fixture.SkipReason);
