@@ -161,6 +161,14 @@ tombstones one, and never creates the schema. Read access to `thessera_keys.data
 suffices. It depends on the owning key store being reachable to read a marked field, and it still
 handles the owner's removal event to delete whatever it derived and stored itself.
 
+It may mark personal fields in its own events and messages, too. They are encrypted with the key
+the owning service created for the subject, exactly as on the owner, and are shredded with it. What
+the receiving service cannot do is create that key: writing personal data for a subject that has
+none — not yet created by the owner, or erased — throws an `InvalidOperationException`. So it writes
+personal data of a subject only once it has learned of the subject from the owner. For up to a
+minute after an erasure, a key still cached on the instance encrypts as well; what it writes then
+becomes unreadable with everything else once the last cached copy expires.
+
 ### 6. Let something create the key store's schema
 
 The key store lives in the fixed schema `thessera_keys`. The owning host creates it when you say
@@ -282,6 +290,30 @@ Replace a secret when it leaked, not on a schedule: every stored pseudonym has t
 - **Keep it apart from the master key.** They are replaced, leaked and backed up independently.
 - **A pseudonym is still personal data.** Whoever holds the secret can recompute it from a known
   identity. Erase it with what it identifies, through `RemoveAsync`.
+- **The removal event may list the pseudonyms.** Erasing a subject reaches its mappings through the
+  event that announces the removal, raised after the subject's key is gone, so it lists their
+  pseudonyms unencrypted. That exception is bounded by the secret and by how long your message
+  storage, dead letters and backups keep the event; it is recorded in
+  [ADR 0035](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0035-a-removal-event-may-carry-the-pseudonyms-it-removes.md).
+- **A mapping linked while its subject is erased stays behind.** The removal event lists only the
+  mappings the subject knew of. Repair it on read and sweep it, as decided in
+  [ADR 0036](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0036-a-mapping-left-behind-by-an-erasure-is-repaired-on-read-and-swept.md):
+  `IDataSubjectKeyCheck`, wired by `UseGdpr` and `UseGdprReadOnly`, answers whether the subject
+  still has a key, asking the key store on every call without the cache. The command that resolves
+  a mapping removes it and succeeds with "no subject" when the answer is no, and a periodic job
+  sends one such command per mapping:
+
+  ```csharp
+  if (!await keys.HasKeyAsync(login.PatientId, cancellationToken))
+  {
+      login.Unlink();
+      await logins.RemoveAsync(login, cancellationToken);
+      return new SignInResponse(null);
+  }
+  ```
+
+  A subject that never had a key answers no as well, so link a mapping only to a subject whose key
+  already exists.
 
 ## Limits
 

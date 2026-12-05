@@ -7,10 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0-rc.3] - 2026-12-04
+## [1.0.0-rc.3] - 2026-12-05
 
 ### Added
 
+- The Gdpr README documents that a host wired with `UseGdprReadOnly` may encrypt personal fields of
+  its own events and messages with a key the owning service already created, and that it cannot
+  write personal data for a subject without one.
+- [ADR 0035](docs/architecture/0035-a-removal-event-may-carry-the-pseudonyms-it-removes.md) records
+  that a removal event may list the pseudonyms it removes unencrypted, and what bounds that
+  exception.
+- `IDataSubjectKeyCheck` in the Gdpr package answers whether a data subject still has a key, on
+  owning and read-only hosts, asking the key store without the cache.
+  [ADR 0036](docs/architecture/0036-a-mapping-left-behind-by-an-erasure-is-repaired-on-read-and-swept.md)
+  records how a mapping an erasure did not reach is repaired on read and swept with it; the
+  CryptoShredding example does both for its logins.
 - `IPseudonymizer` and `Pseudonym` in `GaWeCodes.Thessera.Application.Privacy`, implemented by
   `UseKeyedPseudonyms` in `GaWeCodes.Thessera.Gdpr`: a keyed HMAC-SHA256 pseudonym of an identity,
   for a key that must stay findable without the identity reaching the stores, the messages or the

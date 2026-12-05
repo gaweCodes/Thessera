@@ -8,14 +8,21 @@ namespace CryptoShredding;
 public sealed record LinkLogin(Guid PatientId, string Issuer, string Subject) : ICommand<OperationResponse>;
 
 /// <summary>
-/// Finds the patient a login belongs to, and re-keys the login when it was found under an older secret.
+/// Finds the patient a login belongs to, re-keys the login when it was found under an older secret,
+/// and removes it when its patient was erased.
 /// </summary>
-public sealed record SignIn(string Issuer, string Subject) : ICommand<OperationResponse>;
+public sealed record SignIn(string Issuer, string Subject) : ICommand<SignInResponse>;
 
 /// <summary>
 /// Removes a login. Sent only by <see cref="RemovePatientLoginsPolicy"/> when its patient is erased.
 /// </summary>
 public sealed record RemoveLogin(string Login) : ICommand;
+
+/// <summary>
+/// Removes a login whose patient has no key any more, and answers whether it did. Sent only by
+/// <see cref="OrphanedLoginSweep"/>.
+/// </summary>
+public sealed record RemoveOrphanedLogin(string Login) : ICommand<bool>;
 
 public static class LoginPseudonym
 {

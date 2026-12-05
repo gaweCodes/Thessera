@@ -183,6 +183,12 @@ What the picture is trying to make obvious:
 - [0034 — An analyzer rule refuses a command handler a way to dispatch](0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md).
   Why a nested command commits the outer command's changes early, and the `THSS0010` rule that
   refuses `ISender`, `IServiceProvider` and `IServiceScopeFactory` in a command handler.
+- [0035 — A removal event may carry the pseudonyms it removes](0035-a-removal-event-may-carry-the-pseudonyms-it-removes.md).
+  Why the event that announces a subject's erasure lists the pseudonyms of its mappings
+  unencrypted, and what bounds that exception: the secret and the retention of messages and backups.
+- [0036 — A mapping left behind by an erasure is repaired on read and swept](0036-a-mapping-left-behind-by-an-erasure-is-repaired-on-read-and-swept.md).
+  How a mapping that an erasure's event did not reach is found through `IDataSubjectKeyCheck` and
+  removed when it is next read or by a periodic sweep, and why not by a saga.
 
 ### How the repository is kept honest
 

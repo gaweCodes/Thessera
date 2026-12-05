@@ -2,6 +2,7 @@ using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Application.Results;
+using GaWeCodes.Thessera.Gdpr;
 
 namespace CryptoShredding;
 
@@ -9,12 +10,13 @@ namespace CryptoShredding;
 /// Looks the login up under the current secret first, then under the older ones. A login found under an
 /// older secret is moved to the current one: the new login is added and the old one removed in the
 /// same unit of work, and the policies on both events update the patient's list. Once every login has
-/// signed in again the older secret can be dropped.
+/// signed in again the older secret can be dropped. A login whose patient has no key any more was linked
+/// in the moment the patient was erased; it is removed here, and the answer names no patient.
 /// </summary>
-public sealed class SignInHandler(IPseudonymizer pseudonymizer, IRepository<Login, LoginKey> logins)
-    : ICommandHandler<SignIn, OperationResponse>
+public sealed class SignInHandler(IPseudonymizer pseudonymizer, IRepository<Login, LoginKey> logins, IDataSubjectKeyCheck keys)
+    : ICommandHandler<SignIn, SignInResponse>
 {
-    public async Task<Result<OperationResponse>> HandleAsync(SignIn command, CancellationToken cancellationToken)
+    public async Task<Result<SignInResponse>> HandleAsync(SignIn command, CancellationToken cancellationToken)
     {
         var pseudonyms = pseudonymizer.ComputeUnderEverySecret(LoginPseudonym.Purpose, command.Issuer, command.Subject);
         foreach (var pseudonym in pseudonyms)
@@ -25,12 +27,19 @@ public sealed class SignInHandler(IPseudonymizer pseudonymizer, IRepository<Logi
                 continue;
             }
 
+            if (!await keys.HasKeyAsync(login.PatientId, cancellationToken).ConfigureAwait(false))
+            {
+                login.Unlink();
+                await logins.RemoveAsync(login, cancellationToken).ConfigureAwait(false);
+                return new SignInResponse(null);
+            }
+
             if (pseudonym.SecretVersion != pseudonymizer.CurrentSecretVersion)
             {
                 await RekeyAsync(login, new LoginKey(pseudonyms[0].Value), cancellationToken).ConfigureAwait(false);
             }
 
-            return new OperationResponse("SignIn", login.PatientId.Value);
+            return new SignInResponse(login.PatientId.Value);
         }
 
         return Failure.NotFound("login.not_found", "No patient is linked to this login.");

@@ -71,6 +71,8 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
                 provider.GetRequiredService<TimeProvider>()));
         }
 
+        services.AddSingleton<IDataSubjectKeyCheck>(provider =>
+            new DataSubjectKeyCheck(provider.GetRequiredService<IDataSubjectKeyReader>()));
         services.AddSingleton<IJsonSerializationContributor>(provider =>
             new PersonalDataContributor(provider.GetRequiredService<DataSubjectKeys>()));
         services.AddSingleton<IStartupCheck>(provider => new PersonalDataContractCheck(

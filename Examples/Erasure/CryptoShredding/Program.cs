@@ -23,6 +23,7 @@ while (true)
     Console.WriteLine("6) Forget patient");
     Console.WriteLine("7) Link login");
     Console.WriteLine("8) Sign in");
+    Console.WriteLine("9) Remove orphaned logins");
     Console.WriteLine("0) Exit");
     Console.Write("Select: ");
 
@@ -129,6 +130,9 @@ while (true)
             Console.Write("Subject: ");
             var signInSubject = Console.ReadLine() ?? string.Empty;
             Print("SignIn", await app.SignInAsync(signInIssuer, signInSubject));
+            break;
+        case "9":
+            Console.WriteLine($"Removed {await app.RemoveOrphanedLoginsAsync()} orphaned login(s).");
             break;
         case "0":
             return;

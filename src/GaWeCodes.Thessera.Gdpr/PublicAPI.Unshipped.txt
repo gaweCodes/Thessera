@@ -25,6 +25,9 @@ GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler.Handle(GaWeCodes.Thesser
 GaWeCodes.Thessera.Gdpr.IDataSubjectEraser
 GaWeCodes.Thessera.Gdpr.IDataSubjectEraser.EraseAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Gdpr.IDataSubjectEraser.EraseAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck.HasKeyAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck.HasKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader.FindKey(string! subjectId) -> byte[]?
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore

@@ -29,8 +29,10 @@ of the data subject named by the `[DataSubject]` property of the same type:
 - `WeightRecorded` encrypts the weight.
 - `PatientRegisteredIntegrationEvent` encrypts the name before it crosses the broker.
 - `PatientErased` carries no personal data either, so it can still be written once the key is gone; it
-  lists the pseudonyms of the patient's logins, which reveal nothing without their secret.
-  `PatientErasedIntegrationEvent` carries the id only.
+  lists the pseudonyms of the patient's logins unencrypted, which reveal nothing without their
+  secret — an exception bounded as
+  [ADR 0035](../../../docs/architecture/0035-a-removal-event-may-carry-the-pseudonyms-it-removes.md)
+  records. `PatientErasedIntegrationEvent` carries the id only.
 
 "Show stored events" in the console menu prints the events as Marten stored them: every marked field
 is ciphertext. "Show patient" rehydrates the same events and shows plaintext, because the key still
@@ -110,7 +112,17 @@ A command handler writes one aggregate, and the login and the patient are two, s
 This makes the patient's list eventually consistent: it shows a new login only once the policy has
 run. `LinkLogin` does not check that the patient exists, because that would read a second aggregate;
 a real system takes the patient id from a step that already proved it. A login linked in the moment
-its patient is erased can stay behind, because the erasure event did not list it yet.
+its patient is erased is not listed in `PatientErased` and stays behind. It is repaired on read and
+swept, as decided in
+[ADR 0036](../../../docs/architecture/0036-a-mapping-left-behind-by-an-erasure-is-repaired-on-read-and-swept.md):
+
+- `SignIn` asks `IDataSubjectKeyCheck` whether the login's patient still has a key. If not, it
+  removes the login and succeeds with no patient in `SignInResponse`; the next sign-in finds no login.
+- `OrphanedLoginSweep` lists every login stream and sends one `RemoveOrphanedLogin` per login, which
+  removes it under the same check. A hosted service runs it every
+  `CryptoShreddingApplication.DefaultOrphanedLoginSweepInterval`, which `StartAsync` lets you
+  change, and "Remove orphaned logins" in the console menu runs it at once. The interval bounds how
+  long a login that nobody signs in with outlives its patient.
 
 The pseudonym secret ships fixed in `CryptoShreddingApplication.DefaultPseudonymSecret`, for the same
 reason as the master key and with the same warning: whoever holds it can test any guessed login

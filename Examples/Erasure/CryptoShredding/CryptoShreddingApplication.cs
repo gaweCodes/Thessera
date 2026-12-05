@@ -6,6 +6,7 @@ using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Wolverine;
 
@@ -45,6 +46,12 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     /// </summary>
     public static readonly TimeSpan TombstoneRetention = TimeSpan.FromDays(90);
 
+    /// <summary>
+    /// How often logins left behind by an erasure are looked for. It bounds how long such a login is kept
+    /// for someone who never signs in again.
+    /// </summary>
+    public static readonly TimeSpan DefaultOrphanedLoginSweepInterval = TimeSpan.FromDays(1);
+
     private readonly IHost _host;
     private readonly CareService _care;
     private readonly string _connectionString;
@@ -61,12 +68,15 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     /// which only reads that schema. The key store and the care context get databases of their own,
     /// named after the event store's with <c>_keys</c> and <c>_care</c> appended. Without
     /// <paramref name="pseudonymSecrets"/>, logins are keyed by <see cref="DefaultPseudonymSecret"/> as version 1.
+    /// Without <paramref name="orphanedLoginSweepInterval"/>, orphaned logins are looked for once every
+    /// <see cref="DefaultOrphanedLoginSweepInterval"/>.
     /// </summary>
     public static async Task<CryptoShreddingApplication> StartAsync(
         string? connectionString = null,
         Uri? rabbitMqUri = null,
         string? masterKey = null,
         PseudonymSecrets? pseudonymSecrets = null,
+        TimeSpan? orphanedLoginSweepInterval = null,
         CancellationToken cancellationToken = default)
     {
         var selectedConnectionString = string.IsNullOrWhiteSpace(connectionString)
@@ -82,7 +92,14 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
 
         await EnsureDatabaseExistsAsync(keysConnectionString, cancellationToken).ConfigureAwait(false);
 
-        var host = await StartPatientsHostAsync(selectedConnectionString, keysConnectionString, selectedMasterKey, selectedPseudonymSecrets, selectedRabbitMqUri, cancellationToken)
+        var host = await StartPatientsHostAsync(
+                selectedConnectionString,
+                keysConnectionString,
+                selectedMasterKey,
+                selectedPseudonymSecrets,
+                orphanedLoginSweepInterval ?? DefaultOrphanedLoginSweepInterval,
+                selectedRabbitMqUri,
+                cancellationToken)
             .ConfigureAwait(false);
 
         try
@@ -117,10 +134,17 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
 
     /// <summary>
     /// Returns the id of the patient the login belongs to, re-keying the login when it was stored under
-    /// an older secret.
+    /// an older secret. Names no patient, and removes the login, when its patient was erased.
     /// </summary>
-    public Task<Result<OperationResponse>> SignInAsync(string issuer, string subject, CancellationToken cancellationToken = default) =>
+    public Task<Result<SignInResponse>> SignInAsync(string issuer, string subject, CancellationToken cancellationToken = default) =>
         SendAsync(new SignIn(issuer, subject), cancellationToken);
+
+    /// <summary>
+    /// Runs the sweep the host otherwise runs once per interval, and returns how many orphaned logins it
+    /// removed.
+    /// </summary>
+    public Task<int> RemoveOrphanedLoginsAsync(CancellationToken cancellationToken = default) =>
+        _host.Services.GetRequiredService<OrphanedLoginSweep>().RunAsync(cancellationToken);
 
     /// <summary>
     /// Rehydrates the patient from its stream; <see langword="null"/> when there is none. The fields
@@ -200,10 +224,17 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         string keysConnectionString,
         string masterKey,
         PseudonymSecrets pseudonymSecrets,
+        TimeSpan orphanedLoginSweepInterval,
         Uri rabbitMqUri,
         CancellationToken cancellationToken)
     {
         var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton(provider =>
+            new OrphanedLoginSweep(connectionString, provider.GetRequiredService<IServiceScopeFactory>()));
+        builder.Services.AddHostedService(provider => new OrphanedLoginSweepService(
+            provider.GetRequiredService<OrphanedLoginSweep>(),
+            orphanedLoginSweepInterval,
+            provider.GetRequiredService<ILogger<OrphanedLoginSweepService>>()));
         builder.AddThessera(options => options
             .AddHandlersFrom(typeof(CryptoShreddingApplication).Assembly)
             .AddDomainEventsFrom(typeof(Patient).Assembly)
