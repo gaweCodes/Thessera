@@ -19,6 +19,9 @@ GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver.Configur
 GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver.FaultTranslators.get -> System.Collections.Generic.IReadOnlyList<GaWeCodes.Thessera.Core.Persistence.IPersistenceFaultTranslator!>!
 GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver.IsTransientFault(System.Exception! exception) -> bool
 GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver.PersistMessages(Wolverine.WolverineOptions! options, string! connectionString, Wolverine.Persistence.Durability.MessageStoreRole role, System.Type? enrollContextType) -> void
+GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData.PersonalDataBackfillRunner<TContext>
+GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData.PersonalDataBackfillRunner<TContext>.EncryptPlaintextAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData.PersonalDataBackfillRunner<TContext>.PersonalDataBackfillRunner(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory) -> void
 override GaWeCodes.Thessera.Persistence.EfCore.StateStored.EfCorePersistenceAdapter<TContext>.Equals(object? obj) -> bool
 override GaWeCodes.Thessera.Persistence.EfCore.StateStored.EfCorePersistenceAdapter<TContext>.GetHashCode() -> int
 override GaWeCodes.Thessera.Persistence.EfCore.StateStored.EfCorePersistenceAdapter<TContext>.ToString() -> string!

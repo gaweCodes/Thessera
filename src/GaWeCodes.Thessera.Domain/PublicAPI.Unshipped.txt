@@ -1,7 +1,1 @@
 #nullable enable
-GaWeCodes.Thessera.Domain.Privacy.DataSubjectAttribute
-GaWeCodes.Thessera.Domain.Privacy.DataSubjectAttribute.DataSubjectAttribute() -> void
-GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute
-GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute.Fallback.get -> object?
-GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute.Fallback.set -> void
-GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute.PersonalDataAttribute() -> void

@@ -75,6 +75,12 @@ GaWeCodes.Thessera.Domain.Naming.EventNameAttribute
 GaWeCodes.Thessera.Domain.Naming.EventNameAttribute.EventNameAttribute(string! name) -> void
 GaWeCodes.Thessera.Domain.Naming.EventNameAttribute.Name.get -> string!
 GaWeCodes.Thessera.Domain.Naming.NameSegment
+GaWeCodes.Thessera.Domain.Privacy.DataSubjectAttribute
+GaWeCodes.Thessera.Domain.Privacy.DataSubjectAttribute.DataSubjectAttribute() -> void
+GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute
+GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute.Fallback.get -> object?
+GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute.Fallback.set -> void
+GaWeCodes.Thessera.Domain.Privacy.PersonalDataAttribute.PersonalDataAttribute() -> void
 GaWeCodes.Thessera.Domain.Rules.BusinessRuleViolationException
 GaWeCodes.Thessera.Domain.Rules.BusinessRuleViolationException.BusinessRuleViolationException() -> void
 GaWeCodes.Thessera.Domain.Rules.BusinessRuleViolationException.BusinessRuleViolationException(string! message) -> void

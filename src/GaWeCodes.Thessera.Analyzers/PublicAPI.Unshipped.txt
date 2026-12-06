@@ -1,6 +1,1 @@
 ﻿#nullable enable
-const GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.DiagnosticId = "THSS0010" -> string!
-GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer
-GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.CommandHandlerDispatchAnalyzer() -> void
-override GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
-override GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>

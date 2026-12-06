@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+The first stable release. From here on the public surface of every package is a promise kept under
+semantic versioning: an addition needs a new minor version, a removal or a changed signature a new
+major one, and so does a new analyzer rule of severity `Error`. See
+[ADR 0025](docs/architecture/0025-a-stable-release-promotes-the-public-surface.md). Since
+`1.0.0-rc.3` only the minimum dependency versions moved; what 1.0 brings is summarized below, and
+the prerelease sections that follow give the details.
+
+- **Domain model.** `GaWeCodes.Thessera.Domain` provides aggregates, child entities, domain events,
+  typed keys and rules on the BCL alone. A retired domain event names its successor and is upcast
+  whenever it is read.
+- **Application contracts.** `GaWeCodes.Thessera.Application` defines commands, queries,
+  repositories, integration events and `Result`/`Failure`, with no runtime. A command commits
+  through the repository of exactly one aggregate in one unit of work; a domain-event policy turns
+  an event into the commands that follow from it.
+- **One model, two stores.** An aggregate is kept as state in PostgreSQL through EF Core
+  (`GaWeCodes.Thessera.Persistence.EfCore.Postgres`) or as an event stream through Marten
+  (`GaWeCodes.Thessera.Persistence.Marten`). The choice is made per aggregate, so one host can mix
+  both. Read models rebuild from either store, and an aggregate is removed through its repository
+  on both.
+- **Runtime and messaging.** `GaWeCodes.Thessera.Wolverine` owns the outbox, so an event leaves the
+  service only when the commit that raised it succeeded. `GaWeCodes.Thessera.Messaging.RabbitMq`
+  carries integration events between services; dead letters land in the message store and expire.
+- **Personal data.** `GaWeCodes.Thessera.Gdpr` crypto-shreds personal fields in events, messages
+  and state columns under a key per data subject, so erasing the subject shreds every copy, backups
+  included. Keyed pseudonyms keep an identity findable without storing it.
+- **Conventions enforced early.** Startup checks refuse a misconfigured host,
+  `GaWeCodes.Thessera.Testing` verifies the conventions in a test, and the analyzer rules in
+  `GaWeCodes.Thessera.Analyzers` fail the build before either runs.
+- **Examples.** The [`Examples/`](Examples/README.md) adoption ladder climbs from a domain-only
+  model to mixed persistence, messaging and erasure.
+
+### Changed
+
+- The minimum versions of the dependencies our packages bring are raised: Marten to 9.64.0 and
+  WolverineFx to 6.67.0. Every upper bound is unchanged, so the family stays on Marten 9 and
+  Wolverine 6. A host that pins an older version of one of these gets a restore error (`NU1605`)
+  until it raises that pin.
+
 ## [1.0.0-rc.3] - 2026-12-06
 
 ### Added
@@ -371,7 +411,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.3...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...main
+[1.0.0]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-preview.4...v1.0.0-rc.1

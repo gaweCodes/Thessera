@@ -4,6 +4,7 @@ const GaWeCodes.Thessera.Analyzers.AggregateNameAnalyzer.DiagnosticId = "THSS000
 const GaWeCodes.Thessera.Analyzers.AggregateStateSelfBindingAnalyzer.DiagnosticId = "THSS0005" -> string!
 const GaWeCodes.Thessera.Analyzers.ChildEntityConstructorAnalyzer.DiagnosticId = "THSS0004" -> string!
 const GaWeCodes.Thessera.Analyzers.ChildEntityStateSelfBindingAnalyzer.DiagnosticId = "THSS0006" -> string!
+const GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.DiagnosticId = "THSS0010" -> string!
 const GaWeCodes.Thessera.Analyzers.CommandHandlerRawSessionAnalyzer.DiagnosticId = "THSS0008" -> string!
 const GaWeCodes.Thessera.Analyzers.CommandHandlerSingleStoreAnalyzer.DiagnosticId = "THSS0007" -> string!
 const GaWeCodes.Thessera.Analyzers.DomainEventNameAnalyzer.DiagnosticId = "THSS0002" -> string!
@@ -18,6 +19,8 @@ GaWeCodes.Thessera.Analyzers.ChildEntityConstructorAnalyzer
 GaWeCodes.Thessera.Analyzers.ChildEntityConstructorAnalyzer.ChildEntityConstructorAnalyzer() -> void
 GaWeCodes.Thessera.Analyzers.ChildEntityStateSelfBindingAnalyzer
 GaWeCodes.Thessera.Analyzers.ChildEntityStateSelfBindingAnalyzer.ChildEntityStateSelfBindingAnalyzer() -> void
+GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer
+GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.CommandHandlerDispatchAnalyzer() -> void
 GaWeCodes.Thessera.Analyzers.CommandHandlerRawSessionAnalyzer
 GaWeCodes.Thessera.Analyzers.CommandHandlerRawSessionAnalyzer.CommandHandlerRawSessionAnalyzer() -> void
 GaWeCodes.Thessera.Analyzers.CommandHandlerSingleStoreAnalyzer
@@ -36,6 +39,8 @@ override GaWeCodes.Thessera.Analyzers.ChildEntityConstructorAnalyzer.Initialize(
 override GaWeCodes.Thessera.Analyzers.ChildEntityConstructorAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>
 override GaWeCodes.Thessera.Analyzers.ChildEntityStateSelfBindingAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
 override GaWeCodes.Thessera.Analyzers.ChildEntityStateSelfBindingAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>
+override GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
+override GaWeCodes.Thessera.Analyzers.CommandHandlerDispatchAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>
 override GaWeCodes.Thessera.Analyzers.CommandHandlerRawSessionAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
 override GaWeCodes.Thessera.Analyzers.CommandHandlerRawSessionAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>
 override GaWeCodes.Thessera.Analyzers.CommandHandlerSingleStoreAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
