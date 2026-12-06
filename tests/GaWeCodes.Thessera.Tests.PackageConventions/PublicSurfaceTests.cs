@@ -46,6 +46,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor",
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IRuntimeActivator",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IWiringSnapshot",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.RuntimeActivation",
@@ -104,6 +105,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Persistence.EfCore.StateStored.EfCorePersistenceAdapter`1",
         "GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver",
         "GaWeCodes.Thessera.Persistence.EfCore.ReadModels.StateStoredReadModelRebuildRunner`1",
+        "GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData.PersonalDataBackfillRunner`1",
     ];
 
     private static readonly string[] IntendedEfCorePostgresApi =
@@ -139,6 +141,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore",
+        "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IRuntimeActivator",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IWiringSnapshot",
         "GaWeCodes.Thessera.Core.Messaging.Transport.IMessagingTransportAdapter",

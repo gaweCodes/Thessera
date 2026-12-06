@@ -24,6 +24,7 @@ while (true)
     Console.WriteLine("7) Link login");
     Console.WriteLine("8) Sign in");
     Console.WriteLine("9) Remove orphaned logins");
+    Console.WriteLine("10) Encrypt plaintext care plans");
     Console.WriteLine("0) Exit");
     Console.Write("Select: ");
 
@@ -90,7 +91,7 @@ while (true)
                 var carePlan = await app.FindCarePlanAsync(carePlanId);
                 Console.WriteLine(carePlan is null
                     ? "No care plan for this patient."
-                    : JsonSerializer.Serialize(new { carePlan.PatientName, carePlan.OpenedAt }, CryptoShreddingJson.Options));
+                    : JsonSerializer.Serialize(new { carePlan.PatientName, carePlan.OpenedAt, StoredPatientName = await app.ReadStoredCarePlanNameAsync(carePlanId) }, CryptoShreddingJson.Options));
             }
             else
             {
@@ -133,6 +134,9 @@ while (true)
             break;
         case "9":
             Console.WriteLine($"Removed {await app.RemoveOrphanedLoginsAsync()} orphaned login(s).");
+            break;
+        case "10":
+            Console.WriteLine($"Encrypted the name of {await app.EncryptPlaintextCarePlansAsync()} care plan(s).");
             break;
         case "0":
             return;

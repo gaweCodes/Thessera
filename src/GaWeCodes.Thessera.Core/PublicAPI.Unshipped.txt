@@ -25,5 +25,10 @@ GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter.Descri
 GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter.Register(GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.FeatureRegistrationContext! context) -> void
 GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor
 GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor.Apply(System.Text.Json.JsonSerializerOptions! options) -> void
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector.IsProtected(object! owner, string? storedValue) -> bool
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector.Protect(object! owner, System.Reflection.PropertyInfo! member, object? value) -> string?
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector.Unprotect(System.Reflection.PropertyInfo! member, string? storedValue) -> object?
 GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions.UseFeature(GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter! adapter) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
 GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer.DomainEventEnvelopeSerializer(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventTypeRegistry! registry, System.Collections.Generic.IEnumerable<GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor!>! contributors) -> void
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector.TryReseal(object! owner, System.Reflection.PropertyInfo! member, object? value, out string? storedValue) -> bool

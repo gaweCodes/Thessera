@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Domain.Aggregates;
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,7 +25,7 @@ internal sealed class AggregateStateModelCheck<TContext>(IServiceProvider servic
 
         foreach (var entityType in context.Model.GetEntityTypes())
         {
-            if (!entityType.IsOwned() && IsAggregateState(entityType.ClrType))
+            if (!entityType.IsOwned() && PersonalDataColumns.IsAggregateState(entityType.ClrType))
             {
                 ValidateConcurrencyToken(entityType, unguardedVersions);
                 Validate(entityType, offenders, keyless, derivedNames, visited);
@@ -128,7 +129,16 @@ internal sealed class AggregateStateModelCheck<TContext>(IServiceProvider servic
 
         foreach (var property in type.GetProperties())
         {
-            if (!property.IsShadowProperty() && property.FindAnnotation(storedNameAnnotation) is null)
+            if (property.FindAnnotation(storedNameAnnotation) is not null)
+            {
+                continue;
+            }
+
+            if (property.FindAnnotation(PersonalDataColumns.MarkedPropertyAnnotation)?.Value is string markedName)
+            {
+                derivedNames.Add($"'{type.ClrType.Name}.{markedName}'");
+            }
+            else if (!property.IsShadowProperty())
             {
                 derivedNames.Add($"'{type.ClrType.Name}.{property.Name}'");
             }
@@ -143,17 +153,4 @@ internal sealed class AggregateStateModelCheck<TContext>(IServiceProvider servic
     private static string Describe(IEntityType declaringType, string navigationName, IEntityType targetType) =>
         $"'{declaringType.ClrType.Name}.{navigationName}' navigates to the independent entity type " +
         $"'{targetType.ClrType.Name}'";
-
-    private static bool IsAggregateState(Type clrType)
-    {
-        for (var current = clrType.BaseType; current is not null; current = current.BaseType)
-        {
-            if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(AggregateState<,>))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

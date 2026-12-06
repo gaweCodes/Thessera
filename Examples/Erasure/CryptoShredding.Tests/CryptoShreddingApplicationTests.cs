@@ -38,6 +38,30 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
 
         var carePlan = await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken);
         Assert.Equal("Grace Hopper", carePlan!.PatientName);
+
+        var stored = await app.ReadStoredCarePlanNameAsync(patientId, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("Grace Hopper", stored, StringComparison.Ordinal);
+        Assert.Contains("\"$pd\"", stored, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheBackfill_EncryptsCarePlanNamesWrittenInPlaintext_AndLeavesThoseWithoutAKey()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Annie Easley");
+        await WaitUntilAsync(async () => await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken) is not null, "the care context to open a care plan");
+        var unknownId = Guid.NewGuid();
+        await ExecuteOnCareAsync("update care_plans set patient_name = @name where id = @id", patientId, "Annie Easley");
+        await ExecuteOnCareAsync("insert into care_plans (id, patient_name, opened_at, version) values (@id, @name, now(), 1)", unknownId, "Unknown Patient");
+
+        Assert.True(await app.EncryptPlaintextCarePlansAsync(TestContext.Current.CancellationToken) >= 1);
+
+        var stored = await app.ReadStoredCarePlanNameAsync(patientId, TestContext.Current.CancellationToken);
+        Assert.Contains("\"$pd\"", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("Annie Easley", stored, StringComparison.Ordinal);
+        Assert.Equal("Annie Easley", (await app.FindCarePlanAsync(patientId, TestContext.Current.CancellationToken))!.PatientName);
+        Assert.Equal("Unknown Patient", await app.ReadStoredCarePlanNameAsync(unknownId, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await app.EncryptPlaintextCarePlansAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -303,6 +327,18 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
         }
 
         return count;
+    }
+
+    private async Task ExecuteOnCareAsync(string sql, Guid id, string name)
+    {
+        var care = new NpgsqlConnectionStringBuilder(postgres.ConnectionString);
+        care.Database += "_care";
+        await using var connection = new NpgsqlConnection(care.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("name", name);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, string streamKey)

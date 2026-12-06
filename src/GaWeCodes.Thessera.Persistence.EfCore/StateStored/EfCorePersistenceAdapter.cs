@@ -1,7 +1,9 @@
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Persistence.EfCore.ReadModels;
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring;
 using GaWeCodes.Thessera.Wolverine.Diagnostics;
 using Microsoft.EntityFrameworkCore;
@@ -86,10 +88,15 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
         var driver = _driver;
         var configureContext = _configureContext;
 
-        services.AddDbContextWithWolverineIntegration<TContext>(builder =>
+        services.AddDbContextWithWolverineIntegration<TContext>((provider, builder) =>
         {
             driver.ConfigureContext(builder, connectionString);
             configureContext?.Invoke(builder);
+
+            if (provider.GetService<IPersonalDataProtector>() is { } protector)
+            {
+                PersonalDataOptionsExtension.Apply(builder, protector);
+            }
         });
 
         services.TryAddScoped(static provider =>
@@ -97,6 +104,7 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
         services.TryAddScoped<EfCoreAggregateTracker>();
         services.TryAddSingleton<DomainEventEnvelopeFactory>();
         services.TryAddSingleton<StateStoredReadModelRebuildRunner<TContext>>();
+        services.TryAddSingleton<PersonalDataBackfillRunner<TContext>>();
 
         if (context.ClaimedAggregates.Count == 0)
         {

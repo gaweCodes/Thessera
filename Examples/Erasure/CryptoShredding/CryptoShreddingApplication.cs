@@ -203,6 +203,18 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         _care.FindCarePlanAsync(patientId, cancellationToken);
 
     /// <summary>
+    /// Reads the care plan's name as the care context stored it: ciphertext once encrypted.
+    /// </summary>
+    public Task<string?> ReadStoredCarePlanNameAsync(Guid patientId, CancellationToken cancellationToken = default) =>
+        _care.ReadStoredPatientNameAsync(patientId, cancellationToken);
+
+    /// <summary>
+    /// Encrypts care plan names still stored in plaintext, and returns how many plans it rewrote.
+    /// </summary>
+    public Task<int> EncryptPlaintextCarePlansAsync(CancellationToken cancellationToken = default) =>
+        _care.EncryptPlaintextAsync(cancellationToken);
+
+    /// <summary>
     /// The id of the patient's stream in Marten's tables.
     /// </summary>
     public static string StreamKey(Guid patientId) => "patient/" + patientId;

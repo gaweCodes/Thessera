@@ -1,6 +1,7 @@
 using GaWeCodes.Thessera;
 using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,8 +13,8 @@ namespace CryptoShredding.Care;
 /// <summary>
 /// The care context: a service of its own, with its own database and its own queue. It receives the
 /// patient's name encrypted and reads it with the patients context's keys, which it may read but never
-/// create or delete. The name it copies into its care plan is its own copy, so it erases the plan when
-/// it hears that the patient was erased.
+/// create or delete. The name it copies into its care plan is encrypted again under the same key, and
+/// it still erases the plan when it hears that the patient was erased.
 /// </summary>
 public sealed class CareService : IAsyncDisposable
 {
@@ -21,8 +22,13 @@ public sealed class CareService : IAsyncDisposable
     public const string EndpointName = "care.crypto-shredding-events";
 
     private readonly IHost _host;
+    private readonly string _connectionString;
 
-    private CareService(IHost host) => _host = host;
+    private CareService(IHost host, string connectionString)
+    {
+        _host = host;
+        _connectionString = connectionString;
+    }
 
     public static async Task<CareService> StartAsync(
         string connectionString,
@@ -66,7 +72,7 @@ public sealed class CareService : IAsyncDisposable
                 cancellationToken).ConfigureAwait(false);
         }
 
-        return new CareService(host);
+        return new CareService(host, connectionString);
     }
 
     /// <summary>
@@ -80,6 +86,34 @@ public sealed class CareService : IAsyncDisposable
             .ConfigureAwait(false);
         return carePlan is null ? null : new CarePlanState(new CarePlanId(patientId), carePlan.PatientName, carePlan.OpenedAt);
     }
+
+    /// <summary>
+    /// Reads the care plan's <c>patient_name</c> column as it is stored, bypassing EF Core: an encrypted
+    /// name shows up as ciphertext. <see langword="null"/> when there is no plan.
+    /// </summary>
+    public async Task<string?> ReadStoredPatientNameAsync(Guid patientId, CancellationToken cancellationToken = default)
+    {
+        var connection = new NpgsqlConnection(_connectionString);
+        await using (connection.ConfigureAwait(false))
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            var command = new NpgsqlCommand("select patient_name from care_plans where id = @id", connection);
+            await using (command.ConfigureAwait(false))
+            {
+                command.Parameters.AddWithValue("id", patientId);
+                return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Encrypts the names that care plans written before encryption was turned on still hold in
+    /// plaintext, and returns how many plans it rewrote. This host only reads keys, so the name of a
+    /// patient without a key is left as it is, for the context's own erasure to remove.
+    /// </summary>
+    public Task<int> EncryptPlaintextAsync(CancellationToken cancellationToken = default) =>
+        _host.Services.GetRequiredService<PersonalDataBackfillRunner<CareDbContext>>().EncryptPlaintextAsync(cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

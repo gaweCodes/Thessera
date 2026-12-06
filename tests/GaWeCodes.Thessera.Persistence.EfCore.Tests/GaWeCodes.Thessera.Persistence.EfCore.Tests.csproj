@@ -25,7 +25,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\GaWeCodes.Thessera.Gdpr\GaWeCodes.Thessera.Gdpr.csproj" />
     <ProjectReference Include="..\..\src\GaWeCodes.Thessera.Persistence.EfCore\GaWeCodes.Thessera.Persistence.EfCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\InMemoryKeyStore.cs" Link="InMemoryKeyStore.cs" />
   </ItemGroup>
 
   <ItemGroup>

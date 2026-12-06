@@ -10,6 +10,8 @@ internal sealed class DataSubjectKeys(IDataSubjectKeyReader reader, IDataSubject
 
     private readonly ConcurrentDictionary<string, CachedKey> _cache = new(StringComparer.Ordinal);
 
+    public bool OwnsKeys => store is not null;
+
     public byte[] ForWriting(string subjectId)
     {
         if (TryGetCached(subjectId, out var cached) && cached is not null)

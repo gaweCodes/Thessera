@@ -9,6 +9,7 @@ namespace GaWeCodes.Thessera.Gdpr.Encryption;
 internal sealed class PersonalDataContract
 {
     private static readonly ConcurrentDictionary<Type, PersonalDataContract?> Contracts = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo?> Subjects = new();
 
     private readonly PropertyInfo _subject;
 
@@ -21,7 +22,45 @@ internal sealed class PersonalDataContract
         return Contracts.GetOrAdd(type, Create);
     }
 
+    public static bool InheritsItsSubject(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+
+        var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+        return Array.Exists(properties, static property => property.IsDefined(typeof(PersonalDataAttribute), inherit: false))
+            && !Array.Exists(properties, static property => property.IsDefined(typeof(DataSubjectAttribute), inherit: false));
+    }
+
+    public static string? SubjectIdOf(object owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+
+        var subject = Subjects.GetOrAdd(owner.GetType(), static type =>
+            type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(static property => property.IsDefined(typeof(DataSubjectAttribute), inherit: false))
+                .Take(2)
+                .ToArray() is [var single] && SubjectIdFormatter.Supports(single.PropertyType)
+                ? single
+                : null);
+
+        return subject is null ? null : SubjectIdFormatter.Format(subject.GetValue(owner));
+    }
+
     public string? SubjectOf(object instance) => SubjectIdFormatter.Format(_subject.GetValue(instance));
+
+    public static void EnsureFallbacksFit(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.IsDefined(typeof(PersonalDataAttribute), inherit: false))
+            {
+                EnsureFallbackFits(type, property);
+            }
+        }
+    }
 
     private static PersonalDataContract? Create(Type type)
     {

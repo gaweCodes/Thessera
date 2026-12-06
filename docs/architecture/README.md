@@ -192,6 +192,9 @@ What the picture is trying to make obvious:
 - [0037 — A key reader finds a key asynchronously, by default through its synchronous lookup](0037-a-key-reader-finds-a-key-asynchronously.md).
   Why `IDataSubjectKeyReader` gains `FindKeyAsync` as a default interface member, why serialization
   keeps the synchronous `FindKey`, and why the check does not recognize the PostgreSQL store instead.
+- [0038 — Personal data in a state-stored aggregate's columns is crypto-shredded](0038-personal-data-in-state-columns-is-crypto-shredded.md).
+  How a marked EF Core column is encrypted with its subject's key through a seam of Core, why a
+  shredded column reads as its fallback, and why a marked column is never used to find a row.
 
 ### How the repository is kept honest
 

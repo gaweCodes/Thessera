@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\ContainerCollections.cs" Link="ContainerCollections.cs" />
+    <Compile Include="..\Shared\InMemoryKeyStore.cs" Link="InMemoryKeyStore.cs" />
   </ItemGroup>
 
   <ItemGroup>

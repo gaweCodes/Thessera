@@ -7,10 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0-rc.3] - 2026-12-05
+## [1.0.0-rc.3] - 2026-12-06
 
 ### Added
 
+- `GaWeCodes.Thessera.Gdpr` crypto-shreds the `[PersonalData]` properties of a state-stored
+  aggregate in its EF Core columns, under the key of the state's `[DataSubject]`. A marked column
+  holds the encrypted field as text, is encrypted at commit only when its value changed, and loads
+  as its fallback once the subject is erased, so the erase command can still remove the row. A
+  marked property that is part of a key, an index or the concurrency token, or that sits in a
+  complex type, stops the host at start. An owned type's marked property is encrypted under its own
+  `[DataSubject]` or else the one of the type holding it. Plaintext written before the package was
+  wired is encrypted by any commit of its aggregate, and `PersonalDataBackfillRunner<TContext>`
+  encrypts the rows nothing writes; on the owning service, plaintext of an erased subject is
+  overwritten so it reads as erased, while a host wired with `UseGdprReadOnly` leaves it to its own
+  erasure. Core gains the seam `IPersonalDataProtector`, which
+  `GaWeCodes.Thessera.Persistence.EfCore` applies, so the Gdpr package references no store. See
+  [ADR 0038](docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md) (#37).
 - The Gdpr README documents that a host wired with `UseGdprReadOnly` may encrypt personal fields of
   its own events and messages with a key the owning service already created, and that it cannot
   write personal data for a subject without one.
@@ -44,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [ADR 0034](docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md).
 - The CryptoShredding example links a patient's login, keyed by a pseudonym, and removes it with the
   patient through domain-event policies.
+- The CryptoShredding example's care context encrypts the patient's name in its state-stored care
+  plan under the patient's key, skips a patient whose key is already gone, and encrypts plaintext
+  care plans with the backfill.
 
 ## [1.0.0-rc.2] - 2026-12-02
 

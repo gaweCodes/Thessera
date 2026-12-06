@@ -112,6 +112,21 @@ failures is otherwise silent until the first save — a missing concurrency toke
 two writers race and the later one overwrites the earlier without a conflict
 ([ADR 0019](../../docs/architecture/0019-version-must-be-the-concurrency-token.md)).
 
+### Personal data in a column
+
+With `GaWeCodes.Thessera.Gdpr` wired, a `[PersonalData]` property of an aggregate state is stored
+crypto-shredded under the key of the state's `[DataSubject]`: the adapter maps it as a text column
+holding the encrypted field, encrypts it at commit and decrypts it on load. Map the property and its
+column name as usual; the column has to accept text. An owned type's marked property is encrypted
+under its own `[DataSubject]`, or else under the one of the type holding it. Such a property cannot
+be part of a key, an index or the concurrency token, nor sit in a complex type or an owned type
+mapped to JSON — the host does not start, and the message names every offending property. Without
+the Gdpr package, the column is plaintext. Plaintext written before is encrypted by the aggregate's
+next commit; `PersonalDataBackfillRunner<TContext>`, registered with the state store, encrypts the
+rows nothing writes, in batches and without raising their version. See
+the [Gdpr README](../GaWeCodes.Thessera.Gdpr/README.md#personal-data-in-a-state-stored-aggregate)
+and [ADR 0038](../../docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md).
+
 ## Limits
 
 - **`net10.0` only.** No multi-targeting.
@@ -138,7 +153,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Persistence.EfCore` — the database-agnostic half of choice 1; write your own driver here.
 - `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
-- `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events.
+- `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
 - `GaWeCodes.Thessera.Testing` — convention checks and test helpers for all of the above.
 - `GaWeCodes.Thessera.Analyzers` — the compile-time twin of those conventions, in every host.
 

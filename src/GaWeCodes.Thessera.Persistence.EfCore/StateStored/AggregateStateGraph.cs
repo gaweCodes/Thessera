@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Concurrent;
 using System.Reflection;
 using GaWeCodes.Thessera.Domain.Entities;
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -42,6 +43,7 @@ internal static class AggregateStateGraph
     private static void Apply(EntityEntry entry, object state)
     {
         entry.CurrentValues.SetValues(state);
+        PersonalDataColumns.CopyMarked(entry, state);
 
         foreach (var navigation in entry.Navigations)
         {

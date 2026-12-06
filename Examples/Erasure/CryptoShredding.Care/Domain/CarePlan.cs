@@ -4,9 +4,9 @@ using GaWeCodes.Thessera.Domain.Naming;
 namespace CryptoShredding.Care;
 
 /// <summary>
-/// The care team's plan for a patient. It is state-stored, so the name it copied from the decrypted
-/// integration event sits in plaintext in <c>care_plans</c>: shredding the patient's key cannot reach
-/// it, only this context's own erasure can.
+/// The care team's plan for a patient. It is state-stored, and the name it copied from the integration
+/// event is encrypted in <c>care_plans</c> under the patient's key, so shredding that key reaches this
+/// copy too. The context still erases the plan when it hears of the erasure.
 /// </summary>
 [AggregateName("care-plan")]
 public sealed class CarePlan : AggregateRoot<CarePlanId, CarePlanState>

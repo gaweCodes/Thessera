@@ -1,4 +1,5 @@
 using System.Reflection;
+using GaWeCodes.Thessera.Application.IntegrationEvents;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Startup;
@@ -30,15 +31,59 @@ internal sealed class PersonalDataContractCheck(
             .OfType<Assembly>()
             .Distinct();
 
-        foreach (var assembly in assemblies)
+        var types = assemblies
+            .SelectMany(static assembly => assembly.GetTypes())
+            .Where(static type => !type.IsGenericTypeDefinition && (type.IsClass || type.IsValueType))
+            .ToList();
+
+        var events = ReachableFrom(registry.NamesByType.Keys
+            .Concat(types.Where(static type => typeof(IIntegrationEvent).IsAssignableFrom(type))));
+
+        foreach (var type in types.Concat(events).Distinct())
         {
-            foreach (var type in assembly.GetTypes())
+            if (!events.Contains(type) && PersonalDataContract.InheritsItsSubject(type))
             {
-                if (!type.IsGenericTypeDefinition && (type.IsClass || type.IsValueType))
-                {
-                    _ = PersonalDataContract.For(type);
-                }
+                PersonalDataContract.EnsureFallbacksFit(type);
+                continue;
+            }
+
+            _ = PersonalDataContract.For(type);
+        }
+    }
+
+    private static HashSet<Type> ReachableFrom(IEnumerable<Type> roots)
+    {
+        var reached = new HashSet<Type>();
+        var pending = new Stack<Type>(roots);
+
+        while (pending.TryPop(out var type))
+        {
+            if (type.IsGenericTypeDefinition || type.IsPrimitive || type == typeof(string) || !reached.Add(type))
+            {
+                continue;
+            }
+
+            if (type.GetElementType() is { } element)
+            {
+                pending.Push(element);
+            }
+
+            foreach (var argument in type.IsGenericType ? type.GetGenericArguments() : [])
+            {
+                pending.Push(argument);
+            }
+
+            if (type.Namespace is "System" || type.Namespace?.StartsWith("System.", StringComparison.Ordinal) == true)
+            {
+                continue;
+            }
+
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                pending.Push(property.PropertyType);
             }
         }
+
+        return reached;
     }
 }

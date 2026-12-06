@@ -1,8 +1,10 @@
 # GaWeCodes.Thessera.Gdpr
 
-Crypto-shredding for personal data that has to live in events. A field marked `[PersonalData]` is
+Crypto-shredding for personal data that has to live in events or in a state-stored aggregate's
+columns. A field marked `[PersonalData]` is
 encrypted with a key that belongs to its data subject wherever the payload is persisted, and erasing
-the subject deletes that key. Every copy of the field — in the event stream, in the outbox, inbox
+the subject deletes that key. Every copy of the field — in the event stream, in the state store, in
+the outbox, inbox
 and dead-letter storage, in another service that received it, and in every backup that does not
 also hold the key — becomes unreadable at once. Physical deletion cannot reach those copies; a key
 deletion does.
@@ -11,7 +13,9 @@ deletion does.
 aggregate through `RemoveAsync`, stays the default erasure. This package is for the case that
 default cannot reach: an event-sourced aggregate whose *state* is personal, so its events have to
 carry the data or the aggregate cannot be rehydrated. The decision is recorded in
-[ADR 0031](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md).
+[ADR 0031](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md),
+and its extension to a state-stored aggregate's columns in
+[ADR 0038](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md).
 
 It also keys an identity that must stay findable — an identity provider's issuer and subject, say —
 by a keyed pseudonym instead of the identity itself; see [Keyed pseudonyms](#keyed-pseudonyms).
@@ -21,16 +25,19 @@ by a keyed pseudonym instead of the identity itself; see [Keyed pseudonyms](#key
   events.
 - Integration events carry personal data to other services, and erasing the subject has to reach
   their copies too.
+- A state-stored aggregate (EF Core) keeps personal data in its columns, and your backups of the
+  state store must become unreadable for an erased subject.
 - Your backups of the data are kept longer than an erasure may take to become effective.
 - An identity has to be a key — unique, and loadable by — but must not reach the stores, the
   messages or the backups in plaintext.
 
 ## When you don't
 
-- Your events carry identities only. `RemoveAsync` already erases everything, and dead-letter
-  retention bounds the copies; there is nothing to shred.
-- The personal data lives in a state-stored aggregate (EF Core). Its columns are not encrypted yet;
-  its erasure is the physical deletion of `RemoveAsync`.
+- Your events carry identities only, and no state-stored aggregate keeps personal data in a column.
+  `RemoveAsync` already erases everything, and dead-letter retention bounds the copies; there is
+  nothing to shred.
+- A column has to be searched, sorted or constrained by its personal value. An encrypted column can
+  only be read back; key such a lookup by a [keyed pseudonym](#keyed-pseudonyms) instead.
 - Your supervisory authority does not accept ciphertext without a key as erased. Then physical
   deletion is your only erasure, and the data must stay out of events.
 
@@ -185,6 +192,61 @@ CREATE TABLE IF NOT EXISTS thessera_keys.data_subject_tombstones (
 
 A host whose key store lacks the schema does not start.
 
+## Personal data in a state-stored aggregate
+
+The same markings protect the columns of an aggregate stored by
+`GaWeCodes.Thessera.Persistence.EfCore`. The aggregate state names its data subject and marks its
+personal properties:
+
+```csharp
+public sealed record PatientState(
+    [property: DataSubject] PatientId Id,
+    [property: PersonalData(Fallback = "erased")] string? Name) : AggregateState<PatientState, PatientId>
+{
+    [PersonalData(Fallback = "1900-01-01")]
+    public DateOnly BirthDate { get; init; }
+}
+```
+
+Mark the state's `Id` when the aggregate is the person; mark another property when the data belongs
+to someone else, such as an appointment's patient. Map the properties and their column names as
+usual — nothing else changes in the `DbContext`.
+
+An owned type of the state — an address, a list of notes — may carry marked properties too. It is
+encrypted under its own `[DataSubject]` where it declares one, and otherwise under the subject of
+the type holding it, up to the state. A part with no subject on its way to the state stops the host
+at start.
+
+- **The column holds the encrypted field as text,** the same JSON as in an event. Migrate a marked
+  column to a text type; a configured column type or maximum length of the property no longer
+  applies.
+- **It is encrypted at commit** when its value changed since the row was loaded, or when it is not
+  yet encrypted under its subject. An unchanged, encrypted column keeps its ciphertext.
+- **A shredded column loads as its `Fallback`,** or the default of its type, so the erase command
+  can still load the aggregate and remove it, now and after every restore.
+- **An erased subject's row stays writable** for its unmarked columns. Writing a new value into a
+  marked column throws `DataSubjectErasedException` on the owning service and
+  `InvalidOperationException` on a receiving one.
+- **A marked column is never used to find a row.** A marked property that is part of a key, an
+  index or the concurrency token, that sits in a complex type, or whose owned type is mapped to JSON,
+  stops the host at start. A LINQ query over it fails, because it is no longer mapped.
+- **A row written before the package was wired** reads as it was stored, and any commit of its
+  aggregate encrypts all of its plaintext columns. For the rows nothing writes, run the backfill of
+  `GaWeCodes.Thessera.Persistence.EfCore` once
+  after the migration that marks them:
+
+  ```csharp
+  await app.Services.GetRequiredService<PersonalDataBackfillRunner<ClinicContext>>()
+      .EncryptPlaintextAsync(cancellationToken);
+  ```
+
+  It works in batches, keeps each state's version, and returns how many states it rewrote; run it
+  again until that is zero if the application kept writing meanwhile.
+- **Plaintext of an erased subject is overwritten,** by a commit or the backfill, with a field whose
+  key is discarded at once, so it loads as its `Fallback` like any shredded column. A host wired with
+  `UseGdprReadOnly` cannot tell an erased subject from one whose key was never created, so it leaves
+  such plaintext as it is and its own erasure removes the row.
+
 ## Operating it
 
 - **Back the key store up on its own, and never restore it with the data.** Restore it only when
@@ -203,15 +265,17 @@ A host whose key store lacks the schema does not start.
 
 - **In memory, everything is plaintext.** The domain and every handler see the real values;
   encryption happens only where Thessera's JSON serialization persists a payload — the Marten event
-  store and Wolverine's message storage, integration events included. The same ciphertext travels
+  store and Wolverine's message storage, integration events included — and in the marked columns of
+  a state-stored aggregate. The same ciphertext travels
   across the broker into the receiving service.
 - **The persisted field** is an object holding a format version, the algorithm (AES-256-GCM), a key
   version, the subject id, the nonce and the ciphertext. Its layout only grows, so the scheme can
   change without rewriting history. Readers do not depend on the order of its properties —
   PostgreSQL's `jsonb` reorders them.
 - **`null` is not encrypted.** A null field stays null; there is nothing personal in it.
-- **Data written before the package was wired** reads as it was stored, in plaintext. It is shredded
-  only by erasing the aggregate itself.
+- **Data written before the package was wired** reads as it was stored, in plaintext. In an event it
+  is shredded only by erasing the aggregate itself; in a state-stored column it is encrypted by the
+  next commit or by the backfill.
 - **Keys are cached for one minute per instance.** The instance that erases a subject forgets its
   key at once; another instance, or a receiving service, may still decrypt for up to that minute.
 - **An integration event not yet sent when its subject is erased is dropped.** A domain event is
@@ -322,8 +386,9 @@ Replace a secret when it leaked, not on a schedule: every stored pseudonym has t
 
 - **Read models still hold plaintext.** A projection that copied a marked field into its rows keeps
   it until it handles the removal event; shredding does not reach what was copied out.
-- **EF Core state columns are not encrypted yet.** A state-stored aggregate's erasure is the
-  physical deletion of `RemoveAsync`.
+- **EF Core complex types cannot carry marked properties.** Owned types can.
+- **An owned type without a `[DataSubject]` of its own is safe only inside its state.** Put into a
+  message on its own, its marked property has no subject and the serialization throws.
 - **The marker alone protects nothing.** Without this package wired, a marked field is persisted in
   plaintext.
 - **The legal footing**: ciphertext without its key is widely, but not universally, accepted as
@@ -344,7 +409,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Persistence.EfCore` — the database-agnostic half of choice 1; write your own driver here.
 - `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
-- `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events.
+- `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
 - `GaWeCodes.Thessera.Testing` — convention checks and test helpers for all of the above.
 - `GaWeCodes.Thessera.Analyzers` — the compile-time twin of those conventions, in every host.
 

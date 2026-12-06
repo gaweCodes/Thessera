@@ -28,6 +28,8 @@ of the data subject named by the `[DataSubject]` property of the same type:
 - `PatientRegistered` encrypts the name and the birth date.
 - `WeightRecorded` encrypts the weight.
 - `PatientRegisteredIntegrationEvent` encrypts the name before it crosses the broker.
+- `CarePlanState`, the care context's state-stored care plan, encrypts the name in its `patient_name`
+  column, and `CarePlanOpened` encrypts it in the domain event that opens the plan.
 - `PatientErased` carries no personal data either, so it can still be written once the key is gone; it
   lists the pseudonyms of the patient's logins unencrypted, which reveal nothing without their
   secret — an exception bounded as
@@ -44,11 +46,27 @@ The care context reads the encrypted name with the patients context's keys, thro
 `UseGdprReadOnly`: it may read those keys but never create or delete one. It therefore starts only
 after the patients context, which creates the key store's schema.
 
-What the care context copies into its own store is its own plaintext copy, out of reach of the key.
-So it subscribes to `patients.patient-erased` too and erases its care plan, exactly as in
-ErasureWithMessaging. Its inbox, by contrast, only holds the encrypted message, and that becomes
-unreadable with the key. The care context caches a key for up to a minute, so it may still decrypt
-a late message within that minute after the erasure.
+What the care context copies into its own store is encrypted again, under the patient's key: the
+care plan is state-stored with EF Core, and its `[PersonalData]` column is crypto-shredded as
+decided in
+[ADR 0038](../../../docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md).
+"Show care plan" in the console menu prints the decrypted name next to the column as stored. The
+care context still subscribes to `patients.patient-erased` and erases its care plan, exactly as in
+ErasureWithMessaging: the key only reaches the name, not the plan itself. Its inbox only holds the
+encrypted message, and that becomes unreadable with the key. The care context caches a key for up
+to a minute, so it may still decrypt a late message within that minute after the erasure.
+
+A host that only reads keys cannot write personal data for a patient whose key is gone. So
+`OpenCarePlanHandler` asks `IDataSubjectKeyCheck` first, and opens no plan for a patient that was
+erased before the announcement arrived: there is nothing left to copy.
+
+### Plaintext written before
+
+Care plans written before the name was marked still hold it in plaintext. The next commit of a plan
+encrypts it; "Encrypt plaintext care plans" in the console menu runs
+`PersonalDataBackfillRunner<CareDbContext>`, which encrypts the plans nothing writes. Because the care
+context only reads keys, it cannot tell an erased patient from one whose key it simply cannot find,
+and leaves such a name as it is; its own erasure removes the plan.
 
 ## What forgetting a patient does
 
