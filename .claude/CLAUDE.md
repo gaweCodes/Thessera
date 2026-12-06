@@ -16,9 +16,13 @@ how a command travels through it.
 ## Build, test
 
 ```bash
-dotnet build Thessera.slnx
+dotnet build Thessera.slnx -v q -nologo -tl:off
 dotnet test --solution Thessera.slnx
 ```
+
+Keep the build quiet as shown: errors and warnings still appear, the per-project lines do not. While
+working, run only the affected test project with `dotnet test --project <path to .csproj>`; run the
+whole solution once, at the end.
 
 Name the solution in both commands: two `.slnx` files sit in the repository root, and tests run on
 the Microsoft.Testing.Platform mode of `dotnet test`, which takes the solution as a named argument
