@@ -32,43 +32,28 @@ elsewhere. `Examples/` deliberately opts out: its projects pin the Thessera fami
 `ThesseraVersion` in `Examples/Directory.Build.props` and write every third-party version literally.
 
 The build is strict: warnings are errors and analysis runs at the highest level
-(`Directory.Build.props` is authoritative). Every existing exception — the scoped `.editorconfig`
-files and the few member-level suppressions — is listed with its reason in
-[ADR 0026](../docs/architecture/0026-a-relaxed-rule-is-scoped-to-its-cause.md). They are not a
-pattern to follow; see rule 11 under "When contributing". MSBuild, SourceLink and MinVer warnings
-become errors only on CI, so a green local build does not guarantee a green CI build. Code under
-`tests/` never calls `ConfigureAwait`.
+(`Directory.Build.props` is authoritative); how a rule may be relaxed is under "Conventions in
+force". MSBuild, SourceLink and MinVer warnings become errors only on CI, so a green local build
+does not guarantee a green CI build. Code under `tests/` never calls `ConfigureAwait`.
 
 ## Repository map
 
-```text
-Thessera/
-├── src/                                                 our packages, one directory each
-│   └── GaWeCodes.Thessera.Analyzers/                    targets netstandard2.0, not net10.0 - a Roslyn analyzer
-├── tests/
-│   ├── GaWeCodes.Thessera.<Package>.Tests/              one test project per package
-│   ├── GaWeCodes.Thessera.Tests.PackageConventions/     package/project naming and packaging conventions
-│   ├── GaWeCodes.Thessera.Tests.Containers/             Testcontainers-backed tests
-│   ├── GaWeCodes.Thessera.Tests.EfCore/                 shared EF Core test infrastructure
-│   ├── GaWeCodes.Thessera.Tests.Support/                shared test support
-│   ├── MatrixHosts/                                     minimal hosts used by the persistence/broker test matrix
-│   ├── ExternalAssemblies/                              fixtures referenced from outside the assembly under test
-│   └── Shared/
-├── Examples/                                            standalone consumer examples and their tests
-├── Examples.slnx                                        separate solution for the examples only
-├── docs/                                                documentation for maintainers, not shipped in any package
-│   ├── architecture/                                    architecture decision records (ADRs)
-│   └── glossary.md                                      shared vocabulary for READMEs, XML docs and ADRs
-├── CHANGELOG.md
-└── README.md
-```
+The layout is visible in the file tree; what is not:
 
-The packages under `src` are listed in [`README.md`](../README.md), each with its own
-`README.md` describing what it is, when to use it (and when not to), and a runnable example.
+- `src/` holds one directory per package, each with its own `README.md`.
+  `GaWeCodes.Thessera.Analyzers` targets `netstandard2.0`, not `net10.0` — it is a Roslyn analyzer.
+- `tests/` holds one `GaWeCodes.Thessera.<Package>.Tests` project per package, plus
+  `Tests.PackageConventions` (naming and packaging conventions), `Tests.Containers`
+  (Testcontainers-backed tests), `Tests.EfCore` and `Tests.Support` (shared test infrastructure).
+  `MatrixHosts/` are minimal hosts for the persistence/broker test matrix; `ExternalAssemblies/` are
+  fixtures referenced from outside the assembly under test.
+- `docs/` is for maintainers and ships in no package: `architecture/` holds the ADRs, `glossary.md`
+  the shared vocabulary.
 
 `Examples/` is a consumer-facing adoption ladder, described in
 [`Examples/README.md`](../Examples/README.md). Two things about it are not visible from there: it
-deliberately does not participate in the main solution, and it resets MSBuild strictness with its
+deliberately does not participate in the main solution — it has its own `Examples.slnx` — and it
+resets MSBuild strictness with its
 own `Examples/Directory.Build.props`. The examples consume Thessera through `PackageReference`s
 from a local folder feed, never through project references, and each one owns its domain model and
 tests only its own code.
@@ -105,9 +90,13 @@ follows is only what you have to *do*.
   new or raised analyzer rule of severity `Error` counts as breaking.
   ([ADR 0008](../docs/architecture/0008-public-surface-is-a-tracked-file.md),
   [ADR 0025](../docs/architecture/0025-a-stable-release-promotes-the-public-surface.md))
-- **A relaxed rule is scoped to its cause.** Fix the hit if you can. If the reason holds for every
-  file of a scope, relax the rule in that scope's `.editorconfig`, never through `NoWarn`. If it
-  holds for specific members, suppress it on them with a `Justification`.
+- **A relaxed rule is scoped to its cause, and never relaxed silently.** Fix the hit if you can.
+  Never suppress an analyzer or compiler rule — `SuppressMessage`, `#pragma warning disable`, a
+  `.editorconfig` severity of `none`/`silent`, or `NoWarn` — without first asking the user or
+  recommending that the exception be recorded as an ADR. If the reason holds for every file of a
+  scope, relax the rule in that scope's `.editorconfig`, never through `NoWarn`. If it holds for
+  specific members, suppress it on them with a `Justification`. The existing exceptions are listed
+  in the ADR; they are not a pattern to follow.
   ([ADR 0026](../docs/architecture/0026-a-relaxed-rule-is-scoped-to-its-cause.md))
 - **No `InternalsVisibleTo`.** Tests assert through the public surface only.
   ([ADR 0007](../docs/architecture/0007-no-internals-visible-to.md))
@@ -157,7 +146,3 @@ follows is only what you have to *do*.
     analyzer rules, ADRs, tests and the like — as a number. Word it counter-neutral instead (e.g.
     "our packages", "the analyzer rules"), so the text does not go stale the next time the count
     changes. This is mandatory, with no exception for a count that looks stable today.
-11. **Never suppress an analyzer or compiler rule** — `SuppressMessage`, `#pragma warning disable`,
-    a `.editorconfig` severity of `none`/`silent`, or `NoWarn` — without either asking the user
-    first, or recommending that the exception be recorded as an ADR. A suppression is a decision,
-    not a workaround, and it does not get made silently.
