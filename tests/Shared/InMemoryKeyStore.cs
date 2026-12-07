@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Gdpr;
 
 namespace GaWeCodes.Thessera.Tests;

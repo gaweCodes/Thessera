@@ -1,4 +1,5 @@
 using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Startup;

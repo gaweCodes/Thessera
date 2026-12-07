@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using GaWeCodes.Thessera.Gdpr;

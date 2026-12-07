@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Domain.Events;
@@ -87,6 +88,32 @@ public sealed class PersonalDataSerializationTests
         Assert.Null(read.Name);
         Assert.Equal("erased", read.Email);
         Assert.Equal(patient, read.PatientId);
+    }
+
+    [Fact]
+    public async Task BinaryPersonalData_IsEncrypted_ReadBack_AndShreddedToEmpty()
+    {
+        var patient = NewPatient();
+        var store = new InMemoryKeyStore();
+        using var provider = OwningProvider(store);
+        var serializer = provider.GetRequiredService<DomainEventEnvelopeSerializer>();
+
+        var envelope = serializer.Wrap(
+            new PatientPhotographed(patient, new byte[] { 1, 2, 3 }),
+            Guid.NewGuid(),
+            "patient",
+            patient.Value.ToString(),
+            1,
+            DateTimeOffset.UtcNow);
+
+        Assert.DoesNotContain("AQID", envelope.Payload, StringComparison.Ordinal);
+        Assert.Equal(new byte[] { 1, 2, 3 }, Assert.IsType<PatientPhotographed>(serializer.Unwrap(envelope)).Photo.ToArray());
+
+        await store.EraseAsync(patient.Value.ToString(), DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
+        using var reader = OwningProvider(store);
+
+        var shredded = Assert.IsType<PatientPhotographed>(reader.GetRequiredService<DomainEventEnvelopeSerializer>().Unwrap(envelope));
+        Assert.True(shredded.Photo.IsEmpty);
     }
 
     [Fact]

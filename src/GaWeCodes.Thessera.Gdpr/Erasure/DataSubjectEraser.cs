@@ -1,3 +1,4 @@
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain.Entities;
 using GaWeCodes.Thessera.Gdpr.Encryption;

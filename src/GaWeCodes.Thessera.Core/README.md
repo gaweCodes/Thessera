@@ -176,7 +176,8 @@ strictly against the public API and both compiled against exactly these types.
   implementation writes against. `AggregateTracker<T>.MarkRemoved` refuses an aggregate that raised
   no event, and `IsRemoved` tells the unit of work to delete rather than save it.
 - `ProjectionRunner` and `PolicyRunner` — what a runtime calls when it handles a projection or a
-  policy envelope. `PolicyRunner` sends each decided command from a DI scope of its own.
+  policy envelope. `PolicyRunner` sends each decided command from a DI scope of its own, and does
+  not retry a command whose only failures are the erased-subject failure.
 - `IPersistenceFaultTranslator` — turn a driver exception into a `Failure`.
 
 Two honest notes. A transactional outbox has to know the message engine, so a store adapter will in
@@ -195,7 +196,9 @@ aggregate, read `IStateOwner.State` at save time.
   does not lose the message: also `GaWeCodes.Thessera.Wolverine`'s `UseDurableInbox()`, not this
   package.
 - `BusinessRuleViolationException` and `DomainValidationException` being turned into a failed result
-  in the `BusinessRule`/`Validation` category: this package's `ExceptionToResultBehavior`, but only
+  in the `BusinessRule`/`Validation` category, and `DataSubjectErasedException` — also as the inner
+  exception of a failed commit — into a `NotFound` failure with the code `gdpr.data_subject_erased`:
+  this package's `ExceptionToResultBehavior`, but only
   once it is registered — which happens for every host that calls `AddThessera`.
 - The startup checks named in "What runs at startup" above (handler registration, aggregate style,
   state self-binding, mapper reachability, unit-of-work presence, command-to-store routing): all of

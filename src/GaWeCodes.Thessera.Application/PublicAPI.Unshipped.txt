@@ -1,1 +1,12 @@
 #nullable enable
+const GaWeCodes.Thessera.Application.Privacy.DataSubjectErasedException.FailureCode = "gdpr.data_subject_erased" -> string!
+GaWeCodes.Thessera.Application.Privacy.DataSubjectErasedException
+GaWeCodes.Thessera.Application.Privacy.DataSubjectErasedException.DataSubjectErasedException() -> void
+GaWeCodes.Thessera.Application.Privacy.DataSubjectErasedException.DataSubjectErasedException(string! message) -> void
+GaWeCodes.Thessera.Application.Privacy.DataSubjectErasedException.DataSubjectErasedException(string! message, System.Exception! innerException) -> void
+GaWeCodes.Thessera.Application.Privacy.IDataSubjectEraser
+GaWeCodes.Thessera.Application.Privacy.IDataSubjectEraser.EraseAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Application.Privacy.IDataSubjectEraser.EraseAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Application.Privacy.IDataSubjectKeyCheck
+GaWeCodes.Thessera.Application.Privacy.IDataSubjectKeyCheck.HasKeyAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Application.Privacy.IDataSubjectKeyCheck.HasKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!

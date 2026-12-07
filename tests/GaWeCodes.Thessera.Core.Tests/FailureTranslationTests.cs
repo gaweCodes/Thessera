@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Domain.Rules;
 using Microsoft.Extensions.DependencyInjection;
@@ -120,6 +121,29 @@ public sealed class FailureTranslationTests
 
         Assert.IsType<Result<int>>(result);
         Assert.Equal(2, result.Failures.Count);
+    }
+
+    [Fact]
+    public async Task DataSubjectErasedException_IsTranslatedToANotFoundFailureWithItsOwnCode()
+    {
+        var result = await SendThrowing(new DataSubjectErasedException("The data subject 'subject-1' was erased."));
+
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(FailureCategory.NotFound, failure.Category);
+        Assert.Equal(DataSubjectErasedException.FailureCode, failure.Code);
+        Assert.DoesNotContain("subject-1", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DataSubjectErasedException_WrappedByTheStore_IsStillTranslated()
+    {
+        var result = await SendThrowing(new InvalidOperationException(
+            "Saving failed.",
+            new AggregateException(new TimeoutException(), new DataSubjectErasedException("The data subject 'subject-1' was erased."))));
+
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(DataSubjectErasedException.FailureCode, failure.Code);
+        Assert.DoesNotContain("subject-1", failure.Message, StringComparison.Ordinal);
     }
 
     private static async Task<Result> SendThrowing(Exception exception)    {

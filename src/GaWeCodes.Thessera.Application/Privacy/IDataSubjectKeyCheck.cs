@@ -1,6 +1,6 @@
 using GaWeCodes.Thessera.Domain.Entities;
 
-namespace GaWeCodes.Thessera.Gdpr;
+namespace GaWeCodes.Thessera.Application.Privacy;
 
 /// <summary>
 /// Tells whether a data subject still has a key, so data that only points to the subject — a login, a

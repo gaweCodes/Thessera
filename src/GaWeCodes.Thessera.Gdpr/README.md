@@ -140,6 +140,8 @@ because the erase command travels through the durable outbox.
 ### 4. Erase a subject
 
 ```csharp
+using GaWeCodes.Thessera.Application.Privacy;
+
 public sealed class ForgetPatientHandler(IDataSubjectEraser eraser) : ICommandHandler<ForgetPatient>
 {
     public async Task<Result> HandleAsync(ForgetPatient command, CancellationToken cancellationToken)
@@ -155,6 +157,13 @@ erasure — in one transaction of the key store, then sends the erase command. F
 subject's personal fields are ciphertext nobody can read, and writing new personal data for the
 subject throws `DataSubjectErasedException` for as long as its tombstone is retained. Calling it
 twice is harmless.
+
+`IDataSubjectEraser`, `IDataSubjectKeyCheck` and `DataSubjectErasedException` live in
+`GaWeCodes.Thessera.Application.Privacy`, so an application layer uses them without referencing this
+package. A command whose write hits an erased subject does not fail as an exception: the dispatcher
+turns it into a `NotFound` failure with the code `gdpr.data_subject_erased`
+(`DataSubjectErasedException.FailureCode`), and a domain-event policy that sends such a command does
+not retry it — the subject is gone, and a retry would only fail again.
 
 ### 5. Wire a receiving service
 
@@ -225,8 +234,12 @@ at start.
 - **A shredded column loads as its `Fallback`,** or the default of its type, so the erase command
   can still load the aggregate and remove it, now and after every restore.
 - **An erased subject's row stays writable** for its unmarked columns. Writing a new value into a
-  marked column throws `DataSubjectErasedException` on the owning service and
-  `InvalidOperationException` on a receiving one.
+  marked column, or inserting a new aggregate with personal data of the subject, throws
+  `DataSubjectErasedException` on the owning service — a command ends in the
+  `gdpr.data_subject_erased` failure — and `InvalidOperationException` on a receiving one.
+- **A `byte[]` property may be marked.** A change made inside the array, without assigning a new
+  one, is detected by comparing its content and encrypted at commit like any other change. Its public
+  property hits `CA1819`; suppress it on that property with a `Justification`.
 - **A marked column is never used to find a row.** A marked property that is part of a key, an
   index or the concurrency token, that sits in a complex type, or whose owned type is mapped to JSON,
   stops the host at start. A LINQ query over it fails, because it is no longer mapped.
@@ -273,6 +286,11 @@ at start.
   change without rewriting history. Readers do not depend on the order of its properties —
   PostgreSQL's `jsonb` reorders them.
 - **`null` is not encrypted.** A null field stays null; there is nothing personal in it.
+- **Binary data grows by about 1.8 times.** A marked `ReadOnlyMemory<byte>` in an event or a
+  `byte[]` in a state column is written as Base64 inside JSON, and its ciphertext again as Base64. That suits a signature or a thumbnail.
+  For a photo or a document, keep the bytes outside — in a blob store, encrypted per subject or
+  deleted on erasure — and mark only the reference to them, the *forgettable payload* or *claim
+  check* pattern.
 - **Data written before the package was wired** reads as it was stored, in plaintext. In an event it
   is shredded only by erasing the aggregate itself; in a state-stored column it is encrypted by the
   next commit or by the backfill.

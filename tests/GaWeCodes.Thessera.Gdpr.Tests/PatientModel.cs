@@ -20,6 +20,11 @@ public sealed record PatientRegistered(
 [EventName("patient-removed-v1")]
 public sealed record PatientRemoved(PatientId PatientId) : DomainEvent;
 
+[EventName("patient-photographed-v1")]
+public sealed record PatientPhotographed(
+    [property: DataSubject] PatientId PatientId,
+    [property: PersonalData] ReadOnlyMemory<byte> Photo) : DomainEvent;
+
 public sealed record PatientState(PatientId Id, string? Name) : AggregateState<PatientState, PatientId>
 {
     public static PatientState Empty => new(new PatientId(Guid.Empty), null);

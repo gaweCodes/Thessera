@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.DomainEvents;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Domain.Events;
@@ -71,6 +72,35 @@ public sealed class PolicyRunnerTests
         Assert.Equal(2, provider.GetRequiredService<SendLog>().Sent.Count);
     }
 
+    [Fact]
+    public async Task RunAsync_WhenACommandOnlyHitsAnErasedSubject_SucceedsWithoutARetry()
+    {
+        await using var provider = BuildProvider(services =>
+        {
+            services.AddScoped<IDomainEventPolicy<MemberLeft>, CloseAccountsPolicy>();
+            services.AddSingleton(new SendOutcome { ErasedAccount = "a" });
+        });
+
+        await RunPoliciesAsync(provider);
+
+        Assert.Equal(2, provider.GetRequiredService<SendLog>().Sent.Count);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenAnotherCommandFailsAsWell_ThrowsForThatOneOnly()
+    {
+        await using var provider = BuildProvider(services =>
+        {
+            services.AddScoped<IDomainEventPolicy<MemberLeft>, CloseAccountsPolicy>();
+            services.AddSingleton(new SendOutcome { ErasedAccount = "a", FailingAccount = "b" });
+        });
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunPoliciesAsync(provider));
+
+        Assert.Contains("account.locked", thrown.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(DataSubjectErasedException.FailureCode, thrown.Message, StringComparison.Ordinal);
+    }
+
     private static async Task RunPoliciesAsync(ServiceProvider provider)
     {
         var scope = provider.CreateAsyncScope();
@@ -125,6 +155,8 @@ public sealed class PolicyRunnerTests
         public string? FailingAccount { get; init; }
 
         public string? ThrowingAccount { get; init; }
+
+        public string? ErasedAccount { get; init; }
     }
 
     private sealed class SendLog
@@ -163,6 +195,8 @@ public sealed class PolicyRunnerTests
                     throw new TimeoutException("The account store did not answer."),
                 CloseAccount close when close.Account == outcome.FailingAccount =>
                     Task.FromResult(Result.Failed(Failure.BusinessRule("account.locked", "The account is locked."))),
+                CloseAccount close when close.Account == outcome.ErasedAccount =>
+                    Task.FromResult(Result.Failed(Failure.NotFound(DataSubjectErasedException.FailureCode, "The member was erased."))),
                 _ => Task.FromResult(Result.Success()),
             };
         }

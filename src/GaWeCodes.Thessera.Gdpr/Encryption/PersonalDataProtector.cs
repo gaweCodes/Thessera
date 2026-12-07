@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain.Privacy;

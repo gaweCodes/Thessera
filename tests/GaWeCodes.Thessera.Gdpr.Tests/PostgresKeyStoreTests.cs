@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using GaWeCodes.Thessera.Gdpr;
 using Microsoft.Extensions.DependencyInjection;

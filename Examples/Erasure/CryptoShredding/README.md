@@ -77,8 +77,9 @@ the stream through the repository and publishes `PatientErased`. From then on:
 - every copy of the patient's personal data that is still encrypted — in a backup, in an inbox, in a
   dead letter — reads as its fallback: `[erased]` for the name, `1900-01-01` for the birth date, and
   the type's default for a field without a fallback, so `0` for the weight;
-- writing personal data for the patient again throws `DataSubjectErasedException`, because the key
-  store refuses to create a new key for a tombstoned subject;
+- a command that writes personal data for the patient again ends in a `NotFound` failure with the
+  code `gdpr.data_subject_erased`, because the key store refuses to create a new key for a
+  tombstoned subject;
 - an integration event that was published but not yet sent when the patient was forgotten cannot be
   encrypted any more, so it is dropped: Wolverine logs an error and discards it, it lands in no
   dead-letter queue, and the care context never opens a care plan for the patient.

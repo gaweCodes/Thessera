@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using GaWeCodes.Thessera.Gdpr;
 using GaWeCodes.Thessera.Persistence.EfCore.StateStored;
@@ -109,6 +110,63 @@ public sealed class PersonalDataColumnTests : IDisposable
 
         await Assert.ThrowsAsync<DataSubjectErasedException>(
             () => MutateAsync(host, id, customer => customer.Rename("Ada King")));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AnErasedSubject_CannotBeWrittenAgain_InANewAggregate()
+    {
+        using var host = await StartHostAsync<CustomerContext>(gdpr: true, createSchema: true);
+        var id = new CustomerId(Guid.NewGuid());
+
+        await EraseAsync(host, id);
+
+        await Assert.ThrowsAsync<DataSubjectErasedException>(
+            () => MutateAsync(host, id, _ => { }, create: true));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task APersonalByteArray_IsStoredAsCiphertext_ReadBack_AndShreddedToItsFallback()
+    {
+        using var host = await StartHostAsync<CustomerContext>(gdpr: true, createSchema: true);
+        var id = new CustomerId(Guid.NewGuid());
+
+        await MutateAsync(host, id, customer => customer.TakePhoto(new byte[] { 1, 2, 3 }), create: true);
+
+        var stored = await ReadPhotoAsync();
+        Assert.Contains(SubjectOf(id), stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("AQID", stored, StringComparison.Ordinal);
+        var loaded = await LoadAsync(host, id);
+        Assert.Equal(new byte[] { 1, 2, 3 }, loaded.CopyPhoto());
+
+        await EraseAsync(host, id);
+
+        var shredded = await LoadAsync(host, id);
+        Assert.Equal(Array.Empty<byte>(), shredded.CopyPhoto());
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task APersonalByteArrayChangedInPlace_IsEncryptedAnew()
+    {
+        using var host = await StartHostAsync<CustomerContext>(gdpr: true, createSchema: true);
+        var id = new CustomerId(Guid.NewGuid());
+
+        await MutateAsync(host, id, customer => customer.TakePhoto(new byte[] { 1, 2, 3 }), create: true);
+        var taken = await ReadPhotoAsync();
+
+        await MutateAsync(host, id, customer => customer.ChangeTier("gold"));
+        Assert.Equal(taken, await ReadPhotoAsync());
+
+        await MutateAsync(host, id, customer => customer.RetouchPhoto());
+
+        Assert.NotEqual(taken, await ReadPhotoAsync());
+        var retouched = await LoadAsync(host, id);
+        Assert.Equal(new byte[] { 3, 2, 1 }, retouched.CopyPhoto());
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -542,6 +600,17 @@ public sealed class PersonalDataColumnTests : IDisposable
         }
 
         return row;
+    }
+
+    private async Task<string> ReadPhotoAsync()
+    {
+        await using var connection = new SqliteConnection(ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT photo FROM customers";
+
+        return (string)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 
     private async Task<StoredCustomer> ReadColumnsAsync()

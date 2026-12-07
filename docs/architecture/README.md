@@ -99,7 +99,9 @@ What the picture is trying to make obvious:
   follow from an event; each is sent through `ISender` in a scope and a unit of work of its own, so
   a reaction that reaches another aggregate never shares the original transaction. Only the event is
   persisted — the commands are decided when the message is handled — see
-  [0028](0028-domain-event-policies-turn-an-event-into-commands.md).
+  [0028](0028-domain-event-policies-turn-an-event-into-commands.md). A command that fails only
+  because its data subject was erased is not retried, since no retry can succeed — see
+  [0039](0039-an-erased-data-subject-is-an-expected-failure.md).
 - **Removing an aggregate is a change like any other.** `IRepository.RemoveAsync` marks it, the
   same commit deletes its row or its stream, and the event it raised to announce the removal is
   what policies and projections react to — see
@@ -195,6 +197,10 @@ What the picture is trying to make obvious:
 - [0038 — Personal data in a state-stored aggregate's columns is crypto-shredded](0038-personal-data-in-state-columns-is-crypto-shredded.md).
   How a marked EF Core column is encrypted with its subject's key through a seam of Core, why a
   shredded column reads as its fallback, and why a marked column is never used to find a row.
+- [0039 — An erased data subject is an expected failure, and its contracts live in Application](0039-an-erased-data-subject-is-an-expected-failure.md).
+  Why the Gdpr contracts move into the Application package, why a command that writes for an erased
+  subject ends in a `NotFound` failure a policy does not retry, and how binary personal data is
+  carried.
 
 ### How the repository is kept honest
 

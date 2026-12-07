@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.DomainEvents;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Domain.Events;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,7 +39,8 @@ public sealed class PolicyRunner(IServiceProvider serviceProvider)
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// At least one command returned a failure or threw. Every command is attempted first, so the
-    /// others have committed.
+    /// others have committed. A command whose only failure is an erased data subject does not count:
+    /// sending it again could never succeed.
     /// </exception>
     /// <remarks>
     /// Dispatch is by the event's runtime type, like projections. A single command that threw, with
@@ -63,7 +65,7 @@ public sealed class PolicyRunner(IServiceProvider serviceProvider)
             try
             {
                 var result = await SendInOwnScopeAsync(command, cancellationToken).ConfigureAwait(false);
-                if (result.IsFailure)
+                if (result.IsFailure && !HitOnlyAnErasedSubject(result))
                 {
                     failures.Add(
                         $"{command.GetType().Name}: " +
@@ -91,6 +93,9 @@ public sealed class PolicyRunner(IServiceProvider serviceProvider)
                 exceptions.Count == 0 ? null : new AggregateException(exceptions));
         }
     }
+
+    private static bool HitOnlyAnErasedSubject(Result result) =>
+        result.Failures.All(static failure => failure.Code == DataSubjectErasedException.FailureCode);
 
     private async Task<Result> SendInOwnScopeAsync(ICommand command, CancellationToken cancellationToken)
     {

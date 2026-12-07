@@ -1,4 +1,4 @@
-using GaWeCodes.Thessera.Gdpr;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Tests;
 using Npgsql;
 
@@ -118,7 +118,9 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
                 Assert.Equal(new DateOnly(1900, 1, 1), restored.BirthDate);
                 Assert.Equal(0m, restored.Kilograms);
 
-                await Assert.ThrowsAsync<DataSubjectErasedException>(() => app.RecordWeightAsync(patientId, 62m, TestContext.Current.CancellationToken));
+                var refused = await app.RecordWeightAsync(patientId, 62m, TestContext.Current.CancellationToken);
+                Assert.False(refused.IsSuccess);
+                Assert.Equal(DataSubjectErasedException.FailureCode, Assert.Single(refused.Failures).Code);
             }
 
             await using (var restarted = await StartAsync())

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Application.Results;
@@ -34,6 +35,14 @@ public sealed record CustomerTierChanged(CustomerId CustomerId, string Tier) : D
 [EventName("customer-forgotten-v1")]
 public sealed record CustomerForgotten(CustomerId CustomerId) : DomainEvent;
 
+[EventName("customer-photo-taken-v1")]
+public sealed record CustomerPhotoTaken(
+    [property: DataSubject] CustomerId CustomerId,
+    [property: PersonalData] ReadOnlyMemory<byte> Photo) : DomainEvent;
+
+[EventName("customer-photo-retouched-v1")]
+public sealed record CustomerPhotoRetouched(CustomerId CustomerId) : DomainEvent;
+
 public sealed record CustomerState(
     [property: DataSubject] CustomerId Id,
     [property: PersonalData(Fallback = "erased")] string? Name) : AggregateState<CustomerState, CustomerId>
@@ -42,6 +51,13 @@ public sealed record CustomerState(
     public int BirthYear { get; init; }
 
     public string Tier { get; init; } = "basic";
+
+    [PersonalData(Fallback = "")]
+    [SuppressMessage(
+        "Performance",
+        "CA1819:Properties should not return arrays",
+        Justification = "A personal byte array is found and encrypted through its public property; see ADR 0039.")]
+    public byte[]? Photo { get; init; }
 
     public static CustomerState Empty => new(default, null);
 
@@ -55,8 +71,16 @@ public sealed record CustomerState(
         },
         CustomerRenamed renamed => this with { Name = renamed.Name },
         CustomerTierChanged changed => this with { Tier = changed.Tier },
+        CustomerPhotoTaken taken => this with { Photo = taken.Photo.ToArray() },
+        CustomerPhotoRetouched => Retouched(),
         _ => this,
     };
+
+    private CustomerState Retouched()
+    {
+        Photo?.AsSpan().Reverse();
+        return this;
+    }
 }
 
 [AggregateName("customer")]
@@ -82,6 +106,12 @@ public sealed class Customer : AggregateRoot<CustomerId, CustomerState>
     public void Rename(string name) => RaiseEvent(new CustomerRenamed(Id, name));
 
     public void ChangeTier(string tier) => RaiseEvent(new CustomerTierChanged(Id, tier));
+
+    public byte[]? CopyPhoto() => State.Photo?.ToArray();
+
+    public void TakePhoto(ReadOnlyMemory<byte> photo) => RaiseEvent(new CustomerPhotoTaken(Id, photo));
+
+    public void RetouchPhoto() => RaiseEvent(new CustomerPhotoRetouched(Id));
 
     public void Forget() => RaiseEvent(new CustomerForgotten(Id));
 }
@@ -319,6 +349,7 @@ internal static class CustomerMapping
         entity.Property(state => state.Version).HasColumnName("version").IsConcurrencyToken();
         entity.Property(state => state.BirthYear).HasColumnName("birth_year");
         entity.Property(state => state.Tier).HasColumnName("tier");
+        entity.Property(state => state.Photo).HasColumnName("photo");
 
         if (nameColumn)
         {

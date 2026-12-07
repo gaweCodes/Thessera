@@ -1,6 +1,6 @@
 using GaWeCodes.Thessera.Domain.Entities;
 
-namespace GaWeCodes.Thessera.Gdpr;
+namespace GaWeCodes.Thessera.Application.Privacy;
 
 /// <summary>
 /// Erases a data subject: deletes its key, so every encrypted copy of its personal data becomes

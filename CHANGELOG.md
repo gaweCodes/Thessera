@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-rc.1] - 2026-12-07
+
+### Added
+
+- A marked binary property is crypto-shredded: `ReadOnlyMemory<byte>` in an event or a message,
+  `byte[]` in a state-stored aggregate's column. Binary data grows by about 1.8 times, so a large
+  binary belongs outside, with only its reference marked. See
+  [ADR 0039](docs/architecture/0039-an-erased-data-subject-is-an-expected-failure.md).
+
+### Changed
+
+- **Breaking:** `IDataSubjectEraser`, `IDataSubjectKeyCheck` and `DataSubjectErasedException` moved
+  from `GaWeCodes.Thessera.Gdpr` to `GaWeCodes.Thessera.Application.Privacy`, so a handler forgets a
+  person without depending on cryptography. Replace the `using GaWeCodes.Thessera.Gdpr;` of such a
+  handler with `using GaWeCodes.Thessera.Application.Privacy;`.
+- **Breaking:** a command that writes personal data for an erased data subject no longer throws
+  `DataSubjectErasedException`; it ends in a `NotFound` failure with the code
+  `DataSubjectErasedException.FailureCode`, `gdpr.data_subject_erased`, also when the key is refused
+  at commit. Its message is a fixed text that names no subject. A policy does not retry a command
+  that ends only in this failure. See
+  [ADR 0039](docs/architecture/0039-an-erased-data-subject-is-an-expected-failure.md).
+
+### Fixed
+
+- A personal `byte[]` in a state-stored aggregate that was changed inside the array is now
+  encrypted anew at commit, instead of being taken as unchanged.
+
 ## [1.0.0] - 2026-12-07
 
 The first stable release. From here on the public surface of every package is a promise kept under
@@ -411,7 +438,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.1...main
+[2.0.0-rc.1]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...v2.0.0-rc.1
 [1.0.0]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.1...v1.0.0-rc.2

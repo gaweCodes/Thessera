@@ -214,6 +214,15 @@ The contract lives here so a handler does not depend on cryptography; `UseKeyedP
 [`GaWeCodes.Thessera.Gdpr`](../GaWeCodes.Thessera.Gdpr/README.md#keyed-pseudonyms) implements it and
 explains the secret and its replacement.
 
+### Erasing a data subject
+
+`IDataSubjectEraser`, `IDataSubjectKeyCheck` and `DataSubjectErasedException` live in
+`GaWeCodes.Thessera.Application.Privacy`, so a handler that forgets a person, or asks whether one was
+forgotten, does not depend on cryptography; `UseGdpr` and `UseGdprReadOnly` in
+[`GaWeCodes.Thessera.Gdpr`](../GaWeCodes.Thessera.Gdpr/README.md) implement them. A command that
+writes personal data for an erased subject ends in a `NotFound` failure with the code
+`DataSubjectErasedException.FailureCode`, `gdpr.data_subject_erased`.
+
 ## Two contracts worth reading before you depend on them
 
 **`FailureCategory` is allowed to grow.** It has five members today — `Validation`, `BusinessRule`,
@@ -247,6 +256,10 @@ and it is deliberately independent of the CLR type the attribute happens to sit 
 - An integration-event topic's context segment is checked against the host's registered context:
   only once a messaging transport has called `UseTransport` (`GaWeCodes.Thessera.Core`).
 - `IPseudonymizer` resolves only once `UseKeyedPseudonyms` (`GaWeCodes.Thessera.Gdpr`) is wired.
+- `IDataSubjectEraser` and `IDataSubjectKeyCheck` resolve only once `UseGdpr` or `UseGdprReadOnly`
+  (`GaWeCodes.Thessera.Gdpr`) is wired; turning `DataSubjectErasedException` into the
+  `gdpr.data_subject_erased` failure is done by `ExceptionToResultBehavior`
+  (`GaWeCodes.Thessera.Core`).
 
 ## Limits
 

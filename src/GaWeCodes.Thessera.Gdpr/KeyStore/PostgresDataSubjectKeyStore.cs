@@ -1,3 +1,4 @@
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Gdpr.Encryption;
 using Npgsql;
 

@@ -54,7 +54,7 @@ internal static class PersonalDataColumns
     public static void Restore(object entity, PropertyInfo property, object? value)
     {
         Assign(entity, property, value);
-        Snapshots.GetValue(entity, static _ => new Snapshot()).Values[property.Name] = value;
+        Snapshots.GetValue(entity, static _ => new Snapshot()).Values[property.Name] = Copy(value);
     }
 
     public static void CopyMarked(EntityEntry tracked, object state)
@@ -133,7 +133,7 @@ internal static class PersonalDataColumns
             var column = tracked.Property(shadow);
             var value = property.GetValue(entity);
 
-            if (snapshot.Values.TryGetValue(property.Name, out var loaded) && Equals(loaded, value))
+            if (snapshot.Values.TryGetValue(property.Name, out var loaded) && Unchanged(loaded, value))
             {
                 var stored = tracked.State == EntityState.Added ? null : (string?)column.OriginalValue;
 
@@ -154,12 +154,19 @@ internal static class PersonalDataColumns
                 column.CurrentValue = protector.Protect(owner, property, value);
             }
 
-            snapshot.Values[property.Name] = value;
+            snapshot.Values[property.Name] = Copy(value);
             rewritten = true;
         }
 
         return rewritten;
     }
+
+    private static object? Copy(object? value) => value is byte[] bytes ? bytes.ToArray() : value;
+
+    private static bool Unchanged(object? loaded, object? value) =>
+        loaded is byte[] before && value is byte[] after
+            ? before.AsSpan().SequenceEqual(after)
+            : Equals(loaded, value);
 
     private static void Assign(object entity, PropertyInfo property, object? value)
     {

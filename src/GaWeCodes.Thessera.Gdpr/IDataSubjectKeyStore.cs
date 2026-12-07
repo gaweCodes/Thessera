@@ -1,3 +1,5 @@
+using GaWeCodes.Thessera.Application.Privacy;
+
 namespace GaWeCodes.Thessera.Gdpr;
 
 /// <summary>

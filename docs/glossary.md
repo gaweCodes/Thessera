@@ -186,10 +186,13 @@ copy — in the stream, a state-stored aggregate's columns, the message storage,
 every backup — becomes unreadable
 at once. `IDataSubjectEraser` deletes a subject's key and writes an erasure tombstone — the
 subject's id and the time of erasure — which makes every start send the erase command again until
-the tombstone's retention runs out. Not to be confused with Marten's stream tombstone under
+the tombstone's retention runs out. A tombstone also refuses a new key, so a command that writes
+personal data for the subject again ends in the `NotFound` failure `gdpr.data_subject_erased`. Not
+to be confused with Marten's stream tombstone under
 *Removal*, which deletes the events themselves — see
-[0031](architecture/0031-personal-data-in-events-is-crypto-shredded.md) and
-[0038](architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md).
+[0031](architecture/0031-personal-data-in-events-is-crypto-shredded.md),
+[0038](architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md) and
+[0039](architecture/0039-an-erased-data-subject-is-an-expected-failure.md).
 
 ### Keyed pseudonym, secret version
 

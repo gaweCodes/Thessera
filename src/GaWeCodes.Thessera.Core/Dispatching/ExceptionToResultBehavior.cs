@@ -1,4 +1,5 @@
 using GaWeCodes.Thessera.Application.Cqrs;
+using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Domain.Rules;
 
@@ -10,6 +11,8 @@ internal sealed class ExceptionToResultBehavior<TRequest, TResponse> : IPipeline
     public const string ValidationFailureCode = DomainValidationException.FallbackCode;
 
     public const string BusinessRuleFailureCode = BusinessRuleViolationException.FallbackCode;
+
+    public const string ErasedSubjectFailureMessage = "The data subject was erased, so its personal data cannot be written again.";
 
     public async Task<TResponse> HandleAsync(TRequest request, RequestPipeline<TResponse> pipeline, CancellationToken cancellationToken)
     {
@@ -27,7 +30,18 @@ internal sealed class ExceptionToResultBehavior<TRequest, TResponse> : IPipeline
         {
             return pipeline.Failed(Translate(exception.Violations, BusinessRuleFailureCode, FailureCategory.BusinessRule, exception.Message));
         }
+        catch (Exception exception) when (HitsAnErasedSubject(exception))
+        {
+            return pipeline.Failed([Failure.NotFound(DataSubjectErasedException.FailureCode, ErasedSubjectFailureMessage)]);
+        }
     }
+
+    private static bool HitsAnErasedSubject(Exception exception) => exception switch
+    {
+        DataSubjectErasedException => true,
+        AggregateException aggregate => aggregate.InnerExceptions.Any(HitsAnErasedSubject),
+        _ => exception.InnerException is { } cause && HitsAnErasedSubject(cause),
+    };
 
     private static Failure[] Translate(
         IReadOnlyList<RuleViolation> violations,
