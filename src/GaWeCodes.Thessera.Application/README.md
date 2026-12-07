@@ -137,10 +137,13 @@ instead, which stays the same across redeliveries. See
 [`Examples/EventSourcedWithMessaging`](../../Examples/EventSourcedWithMessaging/README.md) for
 integration events end to end.
 
-**A domain event carries identities, not personal data.** Its payload is stored in the outbox, the
+**Personal data in a domain event is marked.** An event's payload is stored in the outbox, the
 inbox and, if handling fails for good, in dead-letter storage, where erasing the aggregate cannot
-reach it. An event that names a person by their key, and leaves their name or address in the
-aggregate, puts nothing personal into a queue in the first place.
+reach it — and it is all a projection sees. Personal data the state or a read model needs therefore
+travels in the event; mark it `[PersonalData]`, so that `GaWeCodes.Thessera.Gdpr` makes every copy
+unreadable once its subject is erased. See the
+[`GaWeCodes.Thessera.Domain` README](../GaWeCodes.Thessera.Domain/README.md#personal-data-in-a-domain-event-is-marked)
+and [ADR 0040](../../docs/architecture/0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
 
 ### Policies
 

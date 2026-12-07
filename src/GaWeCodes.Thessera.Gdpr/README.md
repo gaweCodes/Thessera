@@ -1,7 +1,7 @@
 # GaWeCodes.Thessera.Gdpr
 
-Crypto-shredding for personal data that has to live in events or in a state-stored aggregate's
-columns. A field marked `[PersonalData]` is
+Crypto-shredding for personal data in events and in a state-stored aggregate's columns. A field
+marked `[PersonalData]` is
 encrypted with a key that belongs to its data subject wherever the payload is persisted, and erasing
 the subject deletes that key. Every copy of the field — in the event stream, in the state store, in
 the outbox, inbox
@@ -9,20 +9,23 @@ and dead-letter storage, in another service that received it, and in every backu
 also hold the key — becomes unreadable at once. Physical deletion cannot reach those copies; a key
 deletion does.
 
-**It is an addition, not the default.** Keeping personal data out of events, and erasing an
-aggregate through `RemoveAsync`, stays the default erasure. This package is for the case that
-default cannot reach: an event-sourced aggregate whose *state* is personal, so its events have to
-carry the data or the aggregate cannot be rehydrated. The decision is recorded in
+**It reaches what `RemoveAsync` cannot.** Erasing an aggregate through `RemoveAsync` stays the
+erasure of the aggregate itself. But an aggregate's state changes only through its events, so
+personal data in any aggregate — event-sourced or state-stored — travels in the event that puts it
+there, and the copies of that event outlive the removal. This package is for every aggregate whose
+state is personal. The decision is recorded in
 [ADR 0031](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0031-personal-data-in-events-is-crypto-shredded.md),
-and its extension to a state-stored aggregate's columns in
-[ADR 0038](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md).
+its extension to a state-stored aggregate's columns in
+[ADR 0038](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md),
+and its reach to every aggregate whose state is personal in
+[ADR 0040](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
 
 It also keys an identity that must stay findable — an identity provider's issuer and subject, say —
 by a keyed pseudonym instead of the identity itself; see [Keyed pseudonyms](#keyed-pseudonyms).
 ## When you need this package
 
-- An event-sourced aggregate (Marten) keeps personal data — a birth date, a weight, a name — in its
-  events.
+- An aggregate keeps personal data — a birth date, a weight, a name — in its state, and so in the
+  events that put it there.
 - Integration events carry personal data to other services, and erasing the subject has to reach
   their copies too.
 - A state-stored aggregate (EF Core) keeps personal data in its columns, and your backups of the
@@ -33,13 +36,14 @@ by a keyed pseudonym instead of the identity itself; see [Keyed pseudonyms](#key
 
 ## When you don't
 
-- Your events carry identities only, and no state-stored aggregate keeps personal data in a column.
+- None of your aggregates keeps personal data in its state, so your events carry identities only.
   `RemoveAsync` already erases everything, and dead-letter retention bounds the copies; there is
   nothing to shred.
 - A column has to be searched, sorted or constrained by its personal value. An encrypted column can
   only be read back; key such a lookup by a [keyed pseudonym](#keyed-pseudonyms) instead.
 - Your supervisory authority does not accept ciphertext without a key as erased. Then physical
-  deletion is your only erasure, and the data must stay out of events.
+  deletion is your only erasure, and personal data must stay out of your aggregates, because
+  whatever their state holds is in their events too.
 
 ## Install
 

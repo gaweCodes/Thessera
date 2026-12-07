@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The guidance that a domain event carries identities, not personal data, is replaced: an
+  aggregate's state changes only through its events, so personal data the state or a projection
+  needs travels in the event and is marked `[PersonalData]`. The Domain, Application and Gdpr
+  READMEs say so, and the Gdpr package is for every aggregate whose state is personal, not only an
+  event-sourced one. See
+  [ADR 0040](docs/architecture/0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
+
 ## [2.0.0-rc.1] - 2026-12-07
 
 ### Added

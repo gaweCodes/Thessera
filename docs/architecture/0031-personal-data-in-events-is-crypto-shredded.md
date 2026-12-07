@@ -1,6 +1,8 @@
 # 0031 — Personal data that must live in events is crypto-shredded
 
-- **Status:** Accepted
+- **Status:** Superseded by [0040](0040-a-domain-event-carries-the-personal-data-its-state-needs.md)
+  for which aggregates need the package — every one whose state is personal, not only an
+  event-sourced one; unchanged otherwise.
 - **Date:** 2026-12-02
 
 ## Context

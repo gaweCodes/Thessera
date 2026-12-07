@@ -1,6 +1,7 @@
 # 0029 — Dead letters expire, by default after 30 days
 
-- **Status:** Accepted
+- **Status:** Superseded by [0040](0040-a-domain-event-carries-the-personal-data-its-state-needs.md)
+  for what a domain event carries; the expiry is unchanged.
 - **Date:** 2026-12-02
 
 ## Context

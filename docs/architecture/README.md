@@ -201,6 +201,9 @@ What the picture is trying to make obvious:
   Why the Gdpr contracts move into the Application package, why a command that writes for an erased
   subject ends in a `NotFound` failure a policy does not retry, and how binary personal data is
   carried.
+- [0040 — A domain event carries the personal data its state needs, marked](0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
+  Why an aggregate's personal state cannot stay out of its events, why such a field is marked
+  instead, and why the Gdpr package is for every aggregate whose state is personal.
 
 ### How the repository is kept honest
 

@@ -180,17 +180,24 @@ upcast as an added `=> reading-recorded-v2` line. See
 [ADR 0021](../../docs/architecture/0021-a-stored-domain-event-changes-only-by-addition.md) and
 [ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md).
 
-## A domain event carries identities, not personal data
+## Personal data in a domain event is marked
 
 An event outlives the aggregate that raised it: its payload is copied into the outbox, the inbox
 and, when handling fails for good, into dead-letter storage, and removing the aggregate does not
-reach those copies. Name a person by their key and leave their name, address or measurements in the
-aggregate — then nothing personal travels through a queue at all.
+reach those copies. Yet an aggregate's state changes only by applying its events, so whatever
+personal data the state holds — a name, a birth date, a measurement — travels in the event that puts
+it there. Mark such a property `[PersonalData]` and wire `GaWeCodes.Thessera.Gdpr`: every copy then
+becomes unreadable once its subject is erased. Without that package the copies stay readable until
+dead-letter retention runs out, and in backups for their lifetime. A large binary stays outside,
+with only its reference in the event — see the
+[`GaWeCodes.Thessera.Gdpr` README](../GaWeCodes.Thessera.Gdpr/README.md).
 
-The same holds for the event an aggregate raises before it is removed — `PatientErased(PatientId)`,
-not the patient's details. Removing an aggregate requires that event: it is what projections and
-policies react to — see
-[ADR 0027](../../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md).
+An event that changes nothing personal names the person by their key and carries nothing more. So
+does the event an aggregate raises before it is removed — `PatientErased(PatientId)`, not the
+patient's details. Removing an aggregate requires that event: it is what projections and policies
+react to — see
+[ADR 0027](../../docs/architecture/0027-an-aggregate-is-removed-through-its-repository.md) and
+[ADR 0040](../../docs/architecture/0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
 
 ## What this package promises, and what the runtime adds
 
