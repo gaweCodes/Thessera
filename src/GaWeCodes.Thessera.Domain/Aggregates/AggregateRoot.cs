@@ -75,7 +75,7 @@ public abstract class AggregateRoot<TKey, TState> : EntityBase<TKey>, IAggregate
     /// </exception>
     /// <exception cref="DomainValidationException">
     /// The aggregate's identity is still empty after the event was applied, so the aggregate could
-    /// not be addressed or stored.
+    /// not be addressed or stored. The aggregate is left unchanged.
     /// </exception>
     /// <remarks>
     /// Check the rules <em>before</em> raising. An event is a fact that has already happened, and
@@ -110,13 +110,13 @@ public abstract class AggregateRoot<TKey, TState> : EntityBase<TKey>, IAggregate
                 + "event returns the state that follows it, and an unhandled event returns the state unchanged; "
                 + "null is never a state an aggregate can be in.");
 
-        State = applied.WithVersion(State.Version + 1);
-
-        if (State.Id.IsEmpty)
+        if (applied.Id.IsEmpty)
         {
             throw new DomainValidationException(
                 "The aggregate's identity must be set to a non-empty value by the applied event.");
         }
+
+        State = applied.WithVersion(State.Version + 1);
     }
 
     void IDomainEventOwner.ClearDomainEvents()

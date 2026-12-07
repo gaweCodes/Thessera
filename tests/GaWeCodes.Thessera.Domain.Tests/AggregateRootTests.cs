@@ -80,6 +80,9 @@ public sealed class AggregateRootTests
         Assert.Equal(
             "The aggregate's identity must be set to a non-empty value by the applied event.",
             ex.Message);
+        Assert.Equal(0, ((IStateOwner)aggregate).Version);
+        Assert.True(aggregate.Id.IsEmpty);
+        Assert.Empty(aggregate.DomainEvents);
     }
 
     [Fact]

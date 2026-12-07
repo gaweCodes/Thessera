@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   event-sourced one. See
   [ADR 0040](docs/architecture/0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
 
+### Fixed
+
+- An event whose applied state leaves the aggregate's identity empty no longer changes the
+  aggregate: the `DomainValidationException` is now thrown before the state and the version are
+  replaced, so state, version and `DomainEvents` stay as they were.
+
 ## [2.0.0-rc.1] - 2026-12-07
 
 ### Added
