@@ -31,14 +31,15 @@ public interface IEventSourcedAggregateRoot<TKey> : IAggregateRoot<TKey>
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="history"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Called after an event has already been raised on this aggregate, or called a second time on
-    /// the same instance — either would replay history onto state that is no longer empty and
-    /// count events twice.
+    /// Called after an event has already been raised on this aggregate, or called again after a
+    /// load on the same instance has succeeded — either would replay history onto state that is no
+    /// longer empty and count events twice.
     /// </exception>
     /// <remarks>
     /// Called by an event-sourced repository when loading, on a freshly reconstituted, otherwise
     /// untouched instance. The replayed events are not recorded as uncommitted, so a load followed
-    /// by a commit writes nothing.
+    /// by a commit writes nothing. A load that throws — from the history or from applying one of its
+    /// events — leaves the aggregate unchanged, so the same instance can be loaded again.
     /// </remarks>
     void LoadFromHistory(IEnumerable<IDomainEvent> history);
 }

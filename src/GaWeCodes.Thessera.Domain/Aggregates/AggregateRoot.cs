@@ -102,21 +102,32 @@ public abstract class AggregateRoot<TKey, TState> : EntityBase<TKey>, IAggregate
         _domainEvents.Add(domainEvent);
     }
 
-    private protected void ApplyEvent(IDomainEvent domainEvent)
+    private void ApplyEvent(IDomainEvent domainEvent) => State = Next(State, domainEvent);
+
+    private protected void ReplayEvents(IEnumerable<IDomainEvent> history)
     {
-        var applied = State.Apply(domainEvent)
+        var state = State;
+
+        foreach (var domainEvent in history)
+        {
+            state = Next(state, domainEvent);
+        }
+
+        State = state;
+    }
+
+    private static TState Next(TState current, IDomainEvent domainEvent)
+    {
+        var applied = current.Apply(domainEvent)
             ?? throw new InvalidOperationException(
                 $"'{typeof(TState)}.Apply' returned null for the event '{domainEvent.GetType()}'. Applying an "
                 + "event returns the state that follows it, and an unhandled event returns the state unchanged; "
                 + "null is never a state an aggregate can be in.");
 
-        if (applied.Id.IsEmpty)
-        {
-            throw new DomainValidationException(
-                "The aggregate's identity must be set to a non-empty value by the applied event.");
-        }
-
-        State = applied.WithVersion(State.Version + 1);
+        return applied.Id.IsEmpty
+            ? throw new DomainValidationException(
+                "The aggregate's identity must be set to a non-empty value by the applied event.")
+            : applied.WithVersion(current.Version + 1);
     }
 
     void IDomainEventOwner.ClearDomainEvents()

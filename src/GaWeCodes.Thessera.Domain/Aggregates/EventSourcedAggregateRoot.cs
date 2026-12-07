@@ -44,11 +44,7 @@ public abstract class EventSourcedAggregateRoot<TKey, TState>(TState initialStat
                 + "fresh instance instead.");
         }
 
+        ReplayEvents(history);
         _loaded = true;
-
-        foreach (var domainEvent in history)
-        {
-            ApplyEvent(domainEvent);
-        }
     }
 }

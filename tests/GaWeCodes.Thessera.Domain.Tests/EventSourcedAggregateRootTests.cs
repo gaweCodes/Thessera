@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Domain.Aggregates;
 using GaWeCodes.Thessera.Domain.Events;
+using GaWeCodes.Thessera.Domain.Rules;
 using GaWeCodes.Thessera.Tests.TestDoubles;
 
 namespace GaWeCodes.Thessera.Tests;
@@ -206,5 +207,42 @@ public sealed class EventSourcedAggregateRootTests
 
         Assert.Contains(nameof(NullApplyState), thrown.Message, StringComparison.Ordinal);
         Assert.Contains(nameof(TestDomainEvent), thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoadFromHistory_WhenTheHistoryThrows_LeavesTheAggregateUnchangedAndLoadableAgain()
+    {
+        var aggregate = new TestEventSourcedAggregate();
+        var loadable = (IEventSourcedAggregateRoot<TestId>)aggregate;
+
+        Assert.Throws<IOException>(() => loadable.LoadFromHistory(HistoryThatBreaksAfter(new TestDomainEvent(1))));
+
+        Assert.Equal(0, ((IStateOwner)aggregate).Version);
+        Assert.True(aggregate.Id.IsEmpty);
+
+        loadable.LoadFromHistory([new TestDomainEvent(1), new TestDomainEvent(2)]);
+
+        Assert.Equal(new TestId(2), aggregate.Id);
+        Assert.Equal(2, ((IStateOwner)aggregate).Version);
+    }
+
+    [Fact]
+    public void LoadFromHistory_WhenAnEventInTheMiddleFailsToApply_LeavesTheAggregateUnchanged()
+    {
+        var aggregate = new TestEventSourcedAggregate();
+
+        Assert.Throws<DomainValidationException>(
+            () => ((IEventSourcedAggregateRoot<TestId>)aggregate)
+                .LoadFromHistory([new TestDomainEvent(1), new TestDomainEvent(0)]));
+
+        Assert.Equal(0, ((IStateOwner)aggregate).Version);
+        Assert.True(aggregate.Id.IsEmpty);
+        Assert.Equal(0, aggregate.CurrentState.Value);
+    }
+
+    private static IEnumerable<IDomainEvent> HistoryThatBreaksAfter(IDomainEvent first)
+    {
+        yield return first;
+        throw new IOException("The event store connection was lost.");
     }
 }

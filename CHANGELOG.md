@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An event whose applied state leaves the aggregate's identity empty no longer changes the
   aggregate: the `DomainValidationException` is now thrown before the state and the version are
   replaced, so state, version and `DomainEvents` stay as they were.
+- A `LoadFromHistory` that throws — from the history or from applying one of its events — now
+  leaves the event-sourced aggregate unchanged: the history is replayed into a local state that
+  replaces the aggregate's only once every event has been applied, and the instance counts as
+  loaded only then, so it can be loaded again.
 
 ## [2.0.0-rc.1] - 2026-12-07
 
