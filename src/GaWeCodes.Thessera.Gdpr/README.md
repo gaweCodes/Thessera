@@ -287,10 +287,11 @@ at start.
   PostgreSQL's `jsonb` reorders them.
 - **`null` is not encrypted.** A null field stays null; there is nothing personal in it.
 - **Binary data grows by about 1.8 times.** A marked `ReadOnlyMemory<byte>` in an event or a
-  `byte[]` in a state column is written as Base64 inside JSON, and its ciphertext again as Base64. That suits a signature or a thumbnail.
-  For a photo or a document, keep the bytes outside — in a blob store, encrypted per subject or
-  deleted on erasure — and mark only the reference to them, the *forgettable payload* or *claim
-  check* pattern.
+  `byte[]` in a state column is written as Base64 inside JSON, and its ciphertext again as Base64.
+  That suits a signature or a thumbnail. For a photo or a document, keep the bytes outside — in a
+  blob store, encrypted per subject or deleted on erasure — and mark only the reference to them, the
+  *forgettable payload* or *claim check* pattern. Once shredded, a `ReadOnlyMemory<byte>` reads as
+  empty, and a `byte[]` as `null`, or as an empty array with `Fallback = ""`.
 - **Data written before the package was wired** reads as it was stored, in plaintext. In an event it
   is shredded only by erasing the aggregate itself; in a state-stored column it is encrypted by the
   next commit or by the backfill.
