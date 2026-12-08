@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Tests;
 using Npgsql;
@@ -285,6 +286,35 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
         Assert.True(status.StoredKeysByVersion[1] >= 1);
     }
 
+    [Fact]
+    public async Task TheStoredName_CarriesItsFormat_AndAFormatThisReleaseCannotReadIsRefused()
+    {
+        await using var app = await StartAsync();
+        var patientId = await RegisterAsync(app, "Mary Jackson");
+
+        var registered = (await app.ReadStoredEventsAsync(patientId, TestContext.Current.CancellationToken))[0];
+        using var document = JsonDocument.Parse(registered);
+        var name = document.RootElement.EnumerateObject()
+            .Single(property => string.Equals(property.Name, "Name", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(JsonValueKind.Object, name.Value.ValueKind);
+        Assert.Equal(1, name.Value.GetProperty("$pd").GetInt32());
+        Assert.Equal("A256GCM", name.Value.GetProperty("alg").GetString());
+        Assert.Equal(1, name.Value.GetProperty("kv").GetInt32());
+        Assert.Equal(patientId.ToString(), name.Value.GetProperty("sub").GetString(), StringComparer.OrdinalIgnoreCase);
+
+        await using (var connection = new NpgsqlConnection(postgres.ConnectionString))
+        {
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using var command = new NpgsqlCommand("update public.mt_events set data = jsonb_set(data, array[@property, '$pd'], '2'::jsonb) where stream_id = @stream and version = 1", connection);
+            command.Parameters.AddWithValue("property", name.Name);
+            command.Parameters.AddWithValue("stream", CryptoShreddingApplication.StreamKey(patientId));
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        }
+
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => app.FindPatientAsync(patientId, TestContext.Current.CancellationToken));
+        Assert.Contains(Causes(refused), cause => cause is JsonException);
+    }
+
     private async Task<CryptoShreddingApplication> StartAsync(PseudonymSecrets? pseudonymSecrets = null)
     {
         Assert.SkipUnless(postgres.Available, postgres.SkipReason);
@@ -297,6 +327,14 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
         IReadOnlyList<string> logins = [];
         await WaitUntilAsync(async () => condition(logins = (await app.FindPatientAsync(patientId, TestContext.Current.CancellationToken))?.Logins ?? []), "the policy to update the patient's logins");
         return logins;
+    }
+
+    private static IEnumerable<Exception> Causes(Exception exception)
+    {
+        for (var cause = exception; cause is not null; cause = cause.InnerException)
+        {
+            yield return cause;
+        }
     }
 
     private static string NewSubject() => "patient-" + Guid.NewGuid().ToString("N");

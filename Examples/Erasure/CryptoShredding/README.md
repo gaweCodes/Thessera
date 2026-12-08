@@ -93,6 +93,19 @@ removes the stream once more. Keep `TombstoneRetention` at least as long as the 
 might restore. The key store is backed up on its own and never restored together with the data,
 because an older key store would bring the deleted keys back; restore it only when it is itself lost.
 
+## The stored format
+
+"Show stored events" shows each marked field as an object: `$pd` is its format version, `alg` the
+algorithm, `kv` the key version, `sub` the patient, `iv` the nonce and `ct` the ciphertext. A later
+release of the Gdpr package may write a new form; it reads every older one forever, as decided in
+[ADR 0042](../../../docs/architecture/0042-an-encrypted-field-is-read-forever-and-written-only-once-every-reader-knows-it.md).
+
+Because the name crosses the broker, the care context reads what the patients context writes. Update
+the care context to a release that reads a new form before the patients context moves to the release
+that writes it. Skip that order and the care context refuses the field with a `JsonException` naming
+the form it cannot read — the example's tests simulate exactly that by raising a stored `$pd`. A
+patient's key keeps version `1` for life; what rotates is the master key, below.
+
 ## The master key
 
 The patients' keys are stored wrapped with a master key. The example wraps them with

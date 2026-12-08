@@ -207,6 +207,63 @@ public sealed class PersonalDataSerializationTests
         Assert.All(envelopes, envelope => Assert.DoesNotContain("secret note", envelope.Payload, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("$pd", "2", "format version 2")]
+    [InlineData("alg", "\"A512GCM\"", "algorithm 'A512GCM' with key version 1")]
+    [InlineData("kv", "2", "algorithm 'A256GCM' with key version 2")]
+    public void Unwrap_OfAFieldInAFormatItCannotRead_IsRefused_NamingTheOrderOfTheUpdate(
+        string property,
+        string json,
+        string scheme)
+    {
+        using var provider = OwningProvider(new InMemoryKeyStore());
+        var envelope = Wrap(provider, new PatientRegistered(NewPatient(), "Ada Lovelace", null));
+
+        var refused = Assert.Throws<JsonException>(() => Unwrap(provider, WithName(envelope, name =>
+            name[property] = JsonNode.Parse(json))));
+
+        Assert.Contains(scheme, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("updated before any service writes it", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("format as text")]
+    [InlineData("no algorithm")]
+    [InlineData("no subject")]
+    [InlineData("nonce not Base64")]
+    [InlineData("nonce truncated")]
+    [InlineData("tag truncated")]
+    public void Unwrap_OfADamagedField_IsAJsonException(string damage)
+    {
+        using var provider = OwningProvider(new InMemoryKeyStore());
+        var envelope = Wrap(provider, new PatientRegistered(NewPatient(), "Ada Lovelace", null));
+
+        Assert.Throws<JsonException>(() => Unwrap(provider, WithName(envelope, name =>
+        {
+            switch (damage)
+            {
+                case "format as text":
+                    name["$pd"] = "1";
+                    break;
+                case "no algorithm":
+                    name.Remove("alg");
+                    break;
+                case "no subject":
+                    name.Remove("sub");
+                    break;
+                case "nonce not Base64":
+                    name["iv"] = "not base64!";
+                    break;
+                case "nonce truncated":
+                    name["iv"] = Convert.ToBase64String(new byte[8]);
+                    break;
+                default:
+                    name["ct"] = Convert.ToBase64String(new byte[8]);
+                    break;
+            }
+        })));
+    }
+
     [Fact]
     public void AReadOnlyHost_EncryptsWithTheOwnersExistingKey()
     {
@@ -270,6 +327,13 @@ public sealed class PersonalDataSerializationTests
 
     private static PatientRegistered Unwrap(IServiceProvider provider, DomainEventEnvelope envelope) =>
         Assert.IsType<PatientRegistered>(provider.GetRequiredService<DomainEventEnvelopeSerializer>().Unwrap(envelope));
+
+    private static DomainEventEnvelope WithName(DomainEventEnvelope envelope, Action<JsonObject> change)
+    {
+        var payload = JsonNode.Parse(envelope.Payload)!.AsObject();
+        change(payload["Name"]!.AsObject());
+        return envelope with { Payload = payload.ToJsonString() };
+    }
 
     private sealed record ForgetPatient(string SubjectId) : ICommand;
 }

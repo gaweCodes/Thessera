@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The OpenBao package's README documents that each token renewal spends one use of the secret id,
   that the secret id stays in process memory for those logins until the master key is disposed, and
   that every call to OpenBao times out after a fixed ten seconds.
+- How the stored form of an encrypted field changes is documented: old forms are read forever, a
+  new form is read one release before it is written, and every service that reads a form is updated
+  before any service writes it. A data subject's key keeps one version for life; the master key is
+  what rotates. The Gdpr README and the CryptoShredding example say so, and the example's tests show
+  a form the release cannot read being refused. See
+  [ADR 0042](docs/architecture/0042-an-encrypted-field-is-read-forever-and-written-only-once-every-reader-knows-it.md).
 
 ### Fixed
 
@@ -42,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loaded only then, so it can be loaded again.
 - Disposing `OpenBaoTransitMasterKey` now zeroes the AppRole credentials it held in memory for its
   logins.
+- Reading a damaged encrypted field now always throws a `JsonException` naming the property that is
+  missing or malformed, instead of an `InvalidOperationException`, a `KeyNotFoundException`, a
+  `FormatException` or, for a truncated nonce or tag, a `CryptographicException`. A field in a form
+  this release cannot read throws a `JsonException` that names the form and says every reader has to
+  be updated before any service writes it. Ciphertext that fails authentication still throws a
+  `CryptographicException`.
 
 ## [2.0.0-rc.1] - 2026-12-07
 

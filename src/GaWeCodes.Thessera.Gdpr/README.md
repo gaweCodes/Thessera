@@ -309,6 +309,29 @@ Retiring too early stops every host at start with the number of keys left behind
 [OpenBao package](../GaWeCodes.Thessera.Gdpr.OpenBao/README.md#rotating-the-master-key) shows the
 three steps against OpenBao. `DevelopmentMasterKey` has a single version and cannot be rotated.
 
+A data-subject key itself never rotates: it encrypts events that are never rewritten, so every
+earlier version would have to stay anyway, and erasure deletes exactly one key. The master key is
+what carries the rotation.
+
+## When the stored format changes
+
+Every encrypted field carries its format version, its algorithm and its key version, so a later
+release can write a new form while still reading the old one. How that change reaches your services
+is decided in
+[ADR 0042](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0042-an-encrypted-field-is-read-forever-and-written-only-once-every-reader-knows-it.md):
+
+- **Old forms are read forever.** Stored fields are never rewritten into a new form, and no release
+  stops reading a form an earlier one wrote.
+- **Readers first.** A release that introduces a form only reads it; a later release, whose notes
+  say so, starts writing it. Move every service that shares the key store or receives the owning
+  service's integration events to the reading release before any of them moves to the writing one.
+- **An unknown form is refused.** A service that meets a form it does not know throws a
+  `JsonException` naming the form — it was written by a newer release, and the order above was
+  skipped. The field is not read as erased.
+- **A damaged field is a `JsonException` too**, naming the property that is missing or malformed.
+  Intact layout whose authentication fails — tampered with, or under another subject — stays a
+  `CryptographicException`.
+
 ## Operating it
 
 - **Back the master key up apart from the data**, and the key store too. In a KMS, that is the
@@ -334,8 +357,8 @@ three steps against OpenBao. `DevelopmentMasterKey` has a single version and can
   across the broker into the receiving service.
 - **The persisted field** is an object holding a format version, the algorithm (AES-256-GCM), a key
   version, the subject id, the nonce and the ciphertext. Its layout only grows, so the scheme can
-  change without rewriting history. Readers do not depend on the order of its properties —
-  PostgreSQL's `jsonb` reorders them.
+  change without rewriting history — see [When the stored format changes](#when-the-stored-format-changes).
+  Readers do not depend on the order of its properties — PostgreSQL's `jsonb` reorders them.
 - **`null` is not encrypted.** A null field stays null; there is nothing personal in it.
 - **Binary data grows by about 1.8 times.** A marked `ReadOnlyMemory<byte>` in an event or a
   `byte[]` in a state column is written as Base64 inside JSON, and its ciphertext again as Base64.

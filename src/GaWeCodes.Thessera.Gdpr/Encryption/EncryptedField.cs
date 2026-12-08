@@ -47,22 +47,28 @@ internal sealed class EncryptedField(string subjectId, byte[] nonce, byte[] seal
         using var document = JsonDocument.ParseValue(ref reader);
         var root = document.RootElement;
 
-        if (!root.TryGetProperty(MarkerProperty, out var format) || format.GetInt32() != FormatVersion)
+        var format = ReadInt32(root, MarkerProperty);
+
+        if (format != FormatVersion)
         {
-            throw new JsonException($"The encrypted value has format '{format}', which this version cannot read.");
+            throw Unreadable($"format version {format}");
         }
 
-        var algorithm = root.GetProperty(AlgorithmProperty).GetString();
-        var keyVersion = root.GetProperty(KeyVersionProperty).GetInt32();
+        var algorithm = ReadString(root, AlgorithmProperty);
+        var keyVersion = ReadInt32(root, KeyVersionProperty);
 
-        return algorithm != Algorithm || keyVersion != KeyVersion
-            ? throw new JsonException(
-                $"The encrypted value uses algorithm '{algorithm}' with key version {keyVersion}, which this version " +
-                "cannot read.")
-            : new EncryptedField(
-                root.GetProperty(SubjectProperty).GetString() ?? throw new JsonException("The encrypted value names no subject."),
-                root.GetProperty(NonceProperty).GetBytesFromBase64(),
-                root.GetProperty(SealedTextProperty).GetBytesFromBase64());
+        if (algorithm != Algorithm || keyVersion != KeyVersion)
+        {
+            throw Unreadable($"algorithm '{algorithm}' with key version {keyVersion}");
+        }
+
+        var subject = ReadString(root, SubjectProperty);
+        var nonceBytes = ReadBytes(root, NonceProperty);
+        var sealedBytes = ReadBytes(root, SealedTextProperty);
+
+        return nonceBytes.Length != PersonalDataCipher.NonceSize || sealedBytes.Length < PersonalDataCipher.TagSize
+            ? throw new JsonException("The encrypted value is damaged: its nonce or its authentication tag is truncated.")
+            : new EncryptedField(subject, nonceBytes, sealedBytes);
     }
 
     public void WriteTo(Utf8JsonWriter writer)
@@ -76,4 +82,32 @@ internal sealed class EncryptedField(string subjectId, byte[] nonce, byte[] seal
         writer.WriteBase64String(SealedTextProperty, sealedText);
         writer.WriteEndObject();
     }
+
+    private static int ReadInt32(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.Number
+        && value.TryGetInt32(out var number)
+            ? number
+            : throw Damaged(name);
+
+    private static string ReadString(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+        && value.GetString() is { Length: > 0 } text
+            ? text
+            : throw Damaged(name);
+
+    private static byte[] ReadBytes(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.String
+        && value.TryGetBytesFromBase64(out var bytes)
+            ? bytes
+            : throw Damaged(name);
+
+    private static JsonException Damaged(string name) =>
+        new($"The encrypted value is damaged: its '{name}' property is missing or malformed.");
+
+    private static JsonException Unreadable(string scheme) =>
+        new($"The encrypted value uses {scheme}, which this version of GaWeCodes.Thessera.Gdpr cannot read. A newer " +
+            "version wrote it: every service that reads a format has to be updated before any service writes it.");
 }

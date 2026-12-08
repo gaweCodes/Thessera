@@ -208,6 +208,10 @@ What the picture is trying to make obvious:
   Why the key that wraps every data-subject key moves out of configuration into OpenBao Transit, how
   it is rotated and the stored keys re-wrapped without exposing them, and why a host outside
   development does not start without it.
+- [0042 — An encrypted field's format is read forever, and written only once every reader knows it](0042-an-encrypted-field-is-read-forever-and-written-only-once-every-reader-knows-it.md).
+  How the persisted form of an encrypted field changes: readers first and writers a release later,
+  old forms read forever, an unknown or damaged field refused as a `JsonException`, and why a data
+  subject's key never rotates while the master key does.
 
 ### How the repository is kept honest
 
