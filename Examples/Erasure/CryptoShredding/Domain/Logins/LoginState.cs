@@ -10,6 +10,7 @@ public sealed record LoginState(LoginKey Id, PatientId PatientId) : AggregateSta
     public override LoginState Apply(IDomainEvent domainEvent) => domainEvent switch
     {
         LoginLinked linked => this with { Id = linked.Login, PatientId = linked.PatientId },
+        LoginUnlinked => this,
         _ => this,
     };
 }

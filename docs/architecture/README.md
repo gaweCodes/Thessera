@@ -212,6 +212,9 @@ What the picture is trying to make obvious:
   How the persisted form of an encrypted field changes: readers first and writers a release later,
   old forms read forever, an unknown or damaged field refused as a `JsonException`, and why a data
   subject's key never rotates while the master key does.
+- [0043 — An analyzer rule requires a case in Apply for every raised event](0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md).
+  Why an event an aggregate or child entity raises must be named in the root state's `Apply`, how
+  an intended no-op is written as an explicit case, and the `THSS0011` rule that enforces it.
 
 ### How the repository is kept honest
 

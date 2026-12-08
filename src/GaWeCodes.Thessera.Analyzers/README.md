@@ -20,8 +20,9 @@ boot or a test a project happened to include.
   aggregate- or entity-state that names the wrong type as itself, a command handler that
   dispatches to more than one aggregate type, a command handler that injects a store's raw
   session directly instead of `IRepository<,>`, an aggregate or child entity that raises a
-  retired domain event, or a command handler that can dispatch another command or query from
-  inside its own caught while you are writing the type — not the first time a repository,
+  retired domain event, a command handler that can dispatch another command or query from
+  inside its own, or a raised domain event the aggregate state's `Apply` has no case for caught
+  while you are writing the type — not the first time a repository,
   the event-catalogue build, or the first applied event touches it.
 - You maintain more than one host or more than one team writes aggregates, and want the same
   rules enforced identically everywhere without relying on everyone remembering to write (and run)
@@ -64,6 +65,7 @@ added to your build output, and nothing needs a version bump when the rest of th
 | `THSS0008` | A command handler whose constructor injects an EF Core `DbContext`-derived type or a Marten `IDocumentSession` directly, instead of only `IRepository<TAggregate, TKey>`. |
 | `THSS0009` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose argument implements `IRetiredDomainEvent<TSuccessor>` — the compile-time twin of the exception `RaiseEvent` throws. |
 | `THSS0010` | A command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory` — any of which can dispatch another command or query from inside the command and commit its unit of work early. |
+| `THSS0011` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose event type has no case in the `Apply` of the root aggregate state that folds it — for a child entity, the state of every root that owns it. A catch-all (`_`, `object`, `IDomainEvent`) is no case; an event that leaves the state unchanged on purpose gets an explicit `X => this` case. Reported at the end of the compilation, so an IDE shows it only with full solution analysis. |
 
 Every rule is `Error` severity and enabled by default — a build with one of these violations does not
 merely warn, it fails, the same way a build with a missing `using` fails. All rules read their types
@@ -82,8 +84,9 @@ Read the reasoning behind each rule in
 [ADR 0015](../../docs/architecture/0015-two-more-analyzer-rules-catch-self-binding.md),
 [ADR 0016](../../docs/architecture/0016-one-store-per-aggregate-not-per-host.md),
 [ADR 0018](../../docs/architecture/0018-analyzer-catches-unit-of-work-bypass.md),
-[ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md) and
-[ADR 0034](../../docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md).
+[ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md),
+[ADR 0034](../../docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md) and
+[ADR 0043](../../docs/architecture/0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md).
 
 ## What this deliberately does not check
 
@@ -158,6 +161,23 @@ public void Record(decimal value) => RaiseEvent(new ReadingRecorded(Id, value));
 
 // Compiles cleanly.
 public void Record(decimal value) => RaiseEvent(new ReadingRecordedV2(Id, value, Unit: "mmol/L"));
+```
+
+```csharp
+// THSS0011: Reading raises ReadingErased, but ReadingState.Apply has no case for it.
+public override ReadingState Apply(IDomainEvent domainEvent) => domainEvent switch
+{
+    ReadingRecorded recorded => this with { Value = recorded.Value },
+    _ => this,
+};
+
+// Compiles cleanly: the no-op is intended, and says so.
+public override ReadingState Apply(IDomainEvent domainEvent) => domainEvent switch
+{
+    ReadingRecorded recorded => this with { Value = recorded.Value },
+    ReadingErased => this,
+    _ => this,
+};
 ```
 
 ```csharp

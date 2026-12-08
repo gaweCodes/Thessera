@@ -8,7 +8,11 @@ internal static class ThesseraSymbols
 
     internal const string EntityMetadataName = "GaWeCodes.Thessera.Domain.Entities.Entity`2";
 
+    internal const string ChildOwnerMetadataName = "GaWeCodes.Thessera.Domain.Entities.IChildOwner`2";
+
     internal const string DomainEventInterfaceMetadataName = "GaWeCodes.Thessera.Domain.Events.IDomainEvent";
+
+    internal const string DomainEventMetadataName = "GaWeCodes.Thessera.Domain.Events.DomainEvent";
 
     internal const string RetiredDomainEventMetadataName = "GaWeCodes.Thessera.Domain.Events.IRetiredDomainEvent`1";
 

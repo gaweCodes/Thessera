@@ -28,6 +28,7 @@ public sealed class NoDomainReferenceTests
             new CommandHandlerSingleStoreAnalyzer(),
             new CommandHandlerRawSessionAnalyzer(),
             new RetiredDomainEventRaisedAnalyzer(),
+            new DomainEventWithoutApplyCaseAnalyzer(),
         };
 
         foreach (var analyzer in analyzers)

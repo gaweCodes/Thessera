@@ -20,6 +20,7 @@ public sealed record CarePlanState(
             PatientName = opened.PatientName,
             OpenedAt = opened.OccurredAt,
         },
+        CarePlanErased => this,
         _ => this,
     };
 }

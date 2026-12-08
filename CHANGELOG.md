@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   application receives nothing but the address, the key name and its credentials through
   `THESSERA_EXAMPLE_OPENBAO*` environment variables, and the console menu re-wraps the stored keys
   and shows where a rotation stands.
+- Analyzer rule `THSS0011` fails the build when an aggregate or child entity raises a domain event
+  that the root aggregate state's `Apply` has no case for. A catch-all does not count. An event
+  that leaves the state unchanged on purpose gets an explicit `X => this` case, as the Erasure and
+  CryptoShredding examples now have for their erase and unlink events. See
+  [ADR 0043](docs/architecture/0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md).
 
 ### Changed
 

@@ -19,6 +19,7 @@ public sealed record PatientState(PatientId Id, string Name, DateOnly BirthDate,
         WeightRecorded recorded => this with { Kilograms = recorded.Kilograms },
         PatientLoginAdded added => this with { Logins = [.. Logins, added.Login] },
         PatientLoginRemoved removed => this with { Logins = [.. Logins.Where(login => login != removed.Login)] },
+        PatientErased => this,
         _ => this,
     };
 }

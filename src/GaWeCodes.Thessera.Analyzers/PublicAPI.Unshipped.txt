@@ -1,1 +1,6 @@
 ﻿#nullable enable
+const GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.DiagnosticId = "THSS0011" -> string!
+GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer
+GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.DomainEventWithoutApplyCaseAnalyzer() -> void
+override GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
+override GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>

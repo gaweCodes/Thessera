@@ -17,6 +17,7 @@ public sealed record ReadingState(ReadingId Id, PatientId PatientId, int Value, 
             Value = recorded.Value,
             RecordedAt = recorded.OccurredAt,
         },
+        ReadingErased => this,
         _ => this,
     };
 }

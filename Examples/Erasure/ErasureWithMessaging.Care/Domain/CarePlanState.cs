@@ -12,6 +12,7 @@ public sealed record CarePlanState(CarePlanId Id, string? Note, DateTimeOffset O
     {
         CarePlanOpened opened => this with { Id = opened.CarePlanId, OpenedAt = opened.OccurredAt },
         CareNoteWritten written => this with { Note = written.Note },
+        CarePlanErased => this,
         _ => this,
     };
 }

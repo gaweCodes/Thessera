@@ -24,6 +24,7 @@ public sealed record PatientState(PatientId Id, string Name, DateTimeOffset Regi
         {
             Readings = Readings.Append(new ReadingReference(assigned.ReadingId, assigned.OccurredAt)).ToList(),
         },
+        PatientErased => this,
         _ => this,
     };
 }
