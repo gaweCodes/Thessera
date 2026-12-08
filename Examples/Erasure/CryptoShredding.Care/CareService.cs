@@ -1,6 +1,7 @@
 using GaWeCodes.Thessera;
 using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Gdpr;
 using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,21 +34,23 @@ public sealed class CareService : IAsyncDisposable
     public static async Task<CareService> StartAsync(
         string connectionString,
         string ownersKeyStoreConnectionString,
-        string ownersMasterKey,
+        Func<IServiceProvider, IMasterKey> ownersMasterKey,
         Uri rabbitMqUri,
         string exchangeName,
         CancellationToken cancellationToken = default)
     {
         await EnsureDatabaseExistsAsync(connectionString, cancellationToken).ConfigureAwait(false);
 
-        var builder = Host.CreateApplicationBuilder();
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.AddThessera(options => options
             .AddHandlersFrom(typeof(CareService).Assembly)
             .AddDomainEventsFrom(typeof(CarePlan).Assembly)
             .UseEfCoreStateStore<CareDbContext>(connectionString)
             .UseWolverineMessaging(rabbitMqUri, exchangeName, ContextName)
             .SubscribeToIntegrationEvents(EndpointName, typeof(CareService).Assembly, "patients.patient-registered", "patients.patient-erased")
-            .UseGdprReadOnly(ownersKeyStoreConnectionString, ownersMasterKey)
+            .UseGdprReadOnly(
+                ownersKeyStoreConnectionString,
+                ownersMasterKey)
             .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
             .CustomizeWolverine(wolverine =>
             {

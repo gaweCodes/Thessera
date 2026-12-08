@@ -1,6 +1,8 @@
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Gdpr;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using PersonalDataGapFixture;
 
 namespace GaWeCodes.Thessera.Tests;
@@ -13,12 +15,21 @@ public sealed class GdprWiringTests
     [Theory]
     [InlineData("not base64")]
     [InlineData("AAECAwQFBgcICQoLDA0ODw==")]
-    public void UseGdpr_RefusesAMasterKeyThatIsNot32Base64EncodedBytes(string masterKey)
+    public void ADevelopmentMasterKey_RefusesAKeyThatIsNot32Base64EncodedBytes(string masterKey)
     {
-        var services = new ServiceCollection();
+        Assert.Throws<ArgumentException>(() =>
+            new DevelopmentMasterKey(masterKey, new TestEnvironment(Environments.Development)));
+    }
 
-        Assert.Throws<ArgumentException>(() => services.AddThessera(options =>
-            options.UseGdpr(ConnectionString, masterKey, Retention, ForgetPatient.For)));
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void ADevelopmentMasterKey_RefusesAnEnvironmentOtherThanDevelopment(string environment)
+    {
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            new DevelopmentMasterKey(GdprTestSupport.MasterKey, new TestEnvironment(environment)));
+
+        Assert.Contains(environment, failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -27,7 +38,7 @@ public sealed class GdprWiringTests
         var services = new ServiceCollection();
 
         Assert.Throws<ArgumentOutOfRangeException>(() => services.AddThessera(options =>
-            options.UseGdpr(ConnectionString, GdprTestSupport.MasterKey, TimeSpan.Zero, ForgetPatient.For)));
+            options.UseGdpr(ConnectionString, GdprTestSupport.DevelopmentKey(GdprTestSupport.MasterKey), TimeSpan.Zero, ForgetPatient.For)));
     }
 
     [Fact]

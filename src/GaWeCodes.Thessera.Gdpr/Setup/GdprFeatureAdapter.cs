@@ -16,6 +16,7 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
     private readonly Func<IServiceProvider, IDataSubjectKeyReader>? _reader;
     private readonly Func<IServiceProvider, IDataSubjectKeyStore>? _store;
     private readonly string? _postgresConnectionString;
+    private readonly Func<IServiceProvider, IMasterKey>? _masterKey;
     private readonly TimeSpan _tombstoneRetention;
     private readonly Func<string, ICommand>? _eraseCommand;
 
@@ -24,6 +25,7 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
         Func<IServiceProvider, IDataSubjectKeyReader>? reader,
         Func<IServiceProvider, IDataSubjectKeyStore>? store,
         string? postgresConnectionString,
+        Func<IServiceProvider, IMasterKey>? masterKey,
         TimeSpan tombstoneRetention,
         Func<string, ICommand>? eraseCommand)
     {
@@ -31,6 +33,7 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
         _reader = reader;
         _store = store;
         _postgresConnectionString = postgresConnectionString;
+        _masterKey = masterKey;
         _tombstoneRetention = tombstoneRetention;
         _eraseCommand = eraseCommand;
     }
@@ -41,15 +44,17 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
         string description,
         Func<IServiceProvider, IDataSubjectKeyStore> store,
         string? postgresConnectionString,
+        Func<IServiceProvider, IMasterKey>? masterKey,
         TimeSpan tombstoneRetention,
         Func<string, ICommand> eraseCommand) =>
-        new(description, reader: null, store, postgresConnectionString, tombstoneRetention, eraseCommand);
+        new(description, reader: null, store, postgresConnectionString, masterKey, tombstoneRetention, eraseCommand);
 
     public static GdprFeatureAdapter ReadOnly(
         string description,
         Func<IServiceProvider, IDataSubjectKeyReader> reader,
-        string? postgresConnectionString) =>
-        new(description, reader, store: null, postgresConnectionString, TimeSpan.Zero, eraseCommand: null);
+        string? postgresConnectionString,
+        Func<IServiceProvider, IMasterKey>? masterKey) =>
+        new(description, reader, store: null, postgresConnectionString, masterKey, TimeSpan.Zero, eraseCommand: null);
 
     public void Register(FeatureRegistrationContext context)
     {
@@ -89,6 +94,28 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
                 connectionString,
                 owning,
                 owning && context.ProvisionsInfrastructure));
+        }
+
+        if (_postgresConnectionString is { } keyStore && _masterKey is { } createMasterKey)
+        {
+            RegisterMasterKey(services, keyStore, createMasterKey, owning);
+        }
+    }
+
+    private static void RegisterMasterKey(
+        IServiceCollection services,
+        string connectionString,
+        Func<IServiceProvider, IMasterKey> createMasterKey,
+        bool owning)
+    {
+        services.AddSingleton(createMasterKey);
+        services.AddSingleton<IStartupCheck>(provider =>
+            new MasterKeyCheck(connectionString, provider.GetRequiredService<IMasterKey>()));
+
+        if (owning)
+        {
+            services.AddSingleton<IDataSubjectKeyRewrapper>(provider =>
+                new PostgresDataSubjectKeyRewrapper(connectionString, provider.GetRequiredService<IMasterKey>()));
         }
     }
 

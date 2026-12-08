@@ -29,33 +29,35 @@ public static class GdprExtensions
     /// The key store's database. Not the aggregate store's: keys restored with the data would bring
     /// back everything their erasure shredded.
     /// </param>
-    /// <param name="masterKey">32 random bytes, Base64-encoded, that wrap every stored key.</param>
+    /// <param name="masterKey">
+    /// Creates the master key that wraps every stored key, once per host: a KMS key that can be rotated, or
+    /// a <see cref="DevelopmentMasterKey"/> in development.
+    /// </param>
     /// <param name="tombstoneRetention">
     /// How long an erasure is re-applied at start; at least as long as the oldest backup of the data is kept.
     /// </param>
     /// <param name="eraseCommand">Creates the idempotent command that removes a subject's aggregates.</param>
     /// <returns>The same <paramref name="options"/>, so calls can be chained.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">
-    /// The connection string is blank, or the master key is not 32 Base64-encoded bytes.
-    /// </exception>
+    /// <exception cref="ArgumentException">The connection string is blank.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tombstoneRetention"/> is not positive.</exception>
     public static ThesseraOptions UseGdpr(
         this ThesseraOptions options,
         string keyStoreConnectionString,
-        string masterKey,
+        Func<IServiceProvider, IMasterKey> masterKey,
         TimeSpan tombstoneRetention,
         Func<string, ICommand> eraseCommand)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(keyStoreConnectionString);
-        var wrapping = MasterKey.Parse(masterKey, nameof(masterKey));
+        ArgumentNullException.ThrowIfNull(masterKey);
         EnsureOwnership(tombstoneRetention, eraseCommand);
 
         return options.UseFeature(GdprFeatureAdapter.Owning(
             "UseGdpr",
-            provider => new PostgresDataSubjectKeyStore(keyStoreConnectionString, wrapping, provider.GetRequiredService<TimeProvider>()),
+            provider => CreatePostgresStore(keyStoreConnectionString, provider),
             keyStoreConnectionString,
+            masterKey,
             tombstoneRetention,
             eraseCommand));
     }
@@ -86,6 +88,7 @@ public static class GdprExtensions
             "UseGdpr",
             keyStore,
             postgresConnectionString: null,
+            masterKey: null,
             tombstoneRetention,
             eraseCommand));
     }
@@ -96,25 +99,24 @@ public static class GdprExtensions
     /// </summary>
     /// <param name="options">The options being configured inside <c>AddThessera</c>.</param>
     /// <param name="keyStoreConnectionString">The owning service's key store; read access suffices.</param>
-    /// <param name="masterKey">The owning service's master key, 32 random bytes, Base64-encoded.</param>
+    /// <param name="masterKey">Creates the owning service's master key, once per host.</param>
     /// <returns>The same <paramref name="options"/>, so calls can be chained.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">
-    /// The connection string is blank, or the master key is not 32 Base64-encoded bytes.
-    /// </exception>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The connection string is blank.</exception>
     public static ThesseraOptions UseGdprReadOnly(
         this ThesseraOptions options,
         string keyStoreConnectionString,
-        string masterKey)
+        Func<IServiceProvider, IMasterKey> masterKey)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(keyStoreConnectionString);
-        var wrapping = MasterKey.Parse(masterKey, nameof(masterKey));
+        ArgumentNullException.ThrowIfNull(masterKey);
 
         return options.UseFeature(GdprFeatureAdapter.ReadOnly(
             "UseGdprReadOnly",
-            provider => new PostgresDataSubjectKeyStore(keyStoreConnectionString, wrapping, provider.GetRequiredService<TimeProvider>()),
-            keyStoreConnectionString));
+            provider => CreatePostgresStore(keyStoreConnectionString, provider),
+            keyStoreConnectionString,
+            masterKey));
     }
 
     /// <summary>
@@ -131,7 +133,7 @@ public static class GdprExtensions
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(keyReader);
 
-        return options.UseFeature(GdprFeatureAdapter.ReadOnly("UseGdprReadOnly", keyReader, postgresConnectionString: null));
+        return options.UseFeature(GdprFeatureAdapter.ReadOnly("UseGdprReadOnly", keyReader, postgresConnectionString: null, masterKey: null));
     }
 
     /// <summary>
@@ -166,4 +168,7 @@ public static class GdprExtensions
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(tombstoneRetention, TimeSpan.Zero);
         ArgumentNullException.ThrowIfNull(eraseCommand);
     }
+
+    private static PostgresDataSubjectKeyStore CreatePostgresStore(string connectionString, IServiceProvider provider) =>
+        new(connectionString, provider.GetRequiredService<IMasterKey>(), provider.GetRequiredService<TimeProvider>());
 }

@@ -95,10 +95,52 @@ because an older key store would bring the deleted keys back; restore it only wh
 
 ## The master key
 
-The patients' keys are stored wrapped with a master key. The example ships a fixed development key
-in `CryptoShreddingApplication.DefaultMasterKey` so it starts without a secret store. Never use a key
-from source code anywhere else: whoever holds it and a copy of the key store can read every personal
-field. Set `THESSERA_EXAMPLE_MASTER_KEY` to try another one; both services must use the same key.
+The patients' keys are stored wrapped with a master key. The example wraps them with
+`DevelopmentMasterKey` and a fixed key in `CryptoShreddingApplication.DefaultMasterKey`, so it starts
+without a key management service; both hosts run in the `Development` environment, the only one in
+which `DevelopmentMasterKey` agrees to be created. Never use a key from source code anywhere else:
+whoever holds it and a copy of the key store can read every personal field. Set
+`THESSERA_EXAMPLE_MASTER_KEY` to try another one; both services must use the same key.
+
+Outside development the master key lives in a KMS and never reaches the service. The example runs
+that path too, with [`GaWeCodes.Thessera.Gdpr.OpenBao`](../../../src/GaWeCodes.Thessera.Gdpr.OpenBao/README.md):
+an operator provisions OpenBao once, hands each service nothing but an address, a key name and its
+own AppRole credentials, and both hosts pass an `OpenBaoTransitMasterKey` instead — the patients
+context with the role that may create and re-wrap keys, the care context with the one that may only
+unwrap them. The application never sees a root token and never provisions OpenBao itself; that is
+the split a real deployment keeps.
+
+### Running it against OpenBao
+
+Start an OpenBao — for a quick local run, `docker run --rm -p 8200:8200 openbao/openbao` serves a
+dev-mode server on `http://127.0.0.1:8200`; plain HTTP is accepted on loopback only — and provision
+it with the `bao` commands the package's README walks through: create the Transit key with
+`derived=true`, one policy and AppRole that may create, decrypt and re-wrap for the patients
+context, one that may only decrypt for the care context, and read each role's role id and a secret
+id. Then start the example with:
+
+- `THESSERA_EXAMPLE_OPENBAO` — the server's address; setting it switches both hosts to OpenBao and
+  requires the rest.
+- `THESSERA_EXAMPLE_OPENBAO_KEY` — the Transit key's name.
+- `THESSERA_EXAMPLE_OPENBAO_PATIENTS_ROLE_ID` and `THESSERA_EXAMPLE_OPENBAO_PATIENTS_SECRET_ID` —
+  the patients context's AppRole.
+- `THESSERA_EXAMPLE_OPENBAO_CARE_ROLE_ID` and `THESSERA_EXAMPLE_OPENBAO_CARE_SECRET_ID` — the care
+  context's AppRole.
+
+Rotating the master key is the three steps the package's README names, and the console menu covers
+the middle one:
+
+1. `bao write -f transit/keys/<key>/rotate` — new keys wrap under the new version, the stored ones
+   still sit on the old.
+2. "Re-wrap stored keys" moves every stored key to the latest version, without a patient's key ever
+   leaving OpenBao; "Show master key status" shows the versions and how many stored keys sit on
+   each.
+3. `bao write transit/keys/<key>/config min_decryption_version=<new>` — only once nothing older
+   remains. Retire too early and the next start refuses, naming the stored versions outside the
+   decryptable range.
+
+Both menu items work under the development master key too; it has one version, so there is never
+anything to move.
 
 ## Logins and keyed pseudonyms
 
@@ -161,7 +203,8 @@ remaining ones were moved by a job of your own — drop the old secret.
 
 Prerequisites: refresh `C:\temp\thessera-local-feed`, have PostgreSQL and RabbitMQ available, and
 optionally set `THESSERA_EXAMPLE_POSTGRES`, `THESSERA_EXAMPLE_RABBITMQ` and
-`THESSERA_EXAMPLE_MASTER_KEY`. The key store's and the care context's databases are created on
+`THESSERA_EXAMPLE_MASTER_KEY`; set the `THESSERA_EXAMPLE_OPENBAO*` variables to wrap the keys
+through OpenBao instead. The key store's and the care context's databases are created on
 startup if they are missing, so the PostgreSQL user needs the right to create one. Run with
 `dotnet run --project Examples\Erasure\CryptoShredding` and test with
 `dotnet test --project Examples\Erasure\CryptoShredding.Tests`.

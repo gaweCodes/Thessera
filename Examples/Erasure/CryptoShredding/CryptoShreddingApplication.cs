@@ -4,6 +4,8 @@ using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Gdpr;
+using GaWeCodes.Thessera.Gdpr.OpenBao;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -25,9 +27,10 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     public const string DefaultRabbitMqUri = "amqp://guest:guest@localhost:5672/";
 
     /// <summary>
-    /// A fixed master key so the example starts without a secret store. Never use a key from source
-    /// code outside an example: it wraps every patient's key, so whoever holds it and a dump of the key
-    /// store can read every personal field.
+    /// A fixed development master key so the example starts without a key management service. Never use
+    /// a key from source code outside an example: it wraps every patient's key, so whoever holds it and a
+    /// dump of the key store can read every personal field. Outside development the master key lives in a
+    /// KMS, such as OpenBao through GaWeCodes.Thessera.Gdpr.OpenBao.
     /// </summary>
     public const string DefaultMasterKey = "V1uGqz3fDQDOV+ucyBCqnRiwiUM9rsy4RTm2DlVNYaQ=";
 
@@ -55,19 +58,23 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     private readonly IHost _host;
     private readonly CareService _care;
     private readonly string _connectionString;
+    private readonly string _keysConnectionString;
 
-    private CryptoShreddingApplication(IHost host, CareService care, string connectionString)
+    private CryptoShreddingApplication(IHost host, CareService care, string connectionString, string keysConnectionString)
     {
         _host = host;
         _care = care;
         _connectionString = connectionString;
+        _keysConnectionString = keysConnectionString;
     }
 
     /// <summary>
     /// Starts the patients host first, because it creates the key store's schema, then the care host,
     /// which only reads that schema. The key store and the care context get databases of their own,
-    /// named after the event store's with <c>_keys</c> and <c>_care</c> appended. Without
-    /// <paramref name="pseudonymSecrets"/>, logins are keyed by <see cref="DefaultPseudonymSecret"/> as version 1.
+    /// named after the event store's with <c>_keys</c> and <c>_care</c> appended. With
+    /// <paramref name="openBao"/>, both hosts wrap the patients' keys through OpenBao and
+    /// <paramref name="masterKey"/> is ignored; without it they use <see cref="DevelopmentMasterKey"/>.
+    /// Without <paramref name="pseudonymSecrets"/>, logins are keyed by <see cref="DefaultPseudonymSecret"/> as version 1.
     /// Without <paramref name="orphanedLoginSweepInterval"/>, orphaned logins are looked for once every
     /// <see cref="DefaultOrphanedLoginSweepInterval"/>.
     /// </summary>
@@ -75,6 +82,7 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         string? connectionString = null,
         Uri? rabbitMqUri = null,
         string? masterKey = null,
+        OpenBaoMasterKeySettings? openBao = null,
         PseudonymSecrets? pseudonymSecrets = null,
         TimeSpan? orphanedLoginSweepInterval = null,
         CancellationToken cancellationToken = default)
@@ -87,6 +95,13 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         var selectedPseudonymSecrets = pseudonymSecrets
             ?? new PseudonymSecrets(1, new Dictionary<int, string> { [1] = DefaultPseudonymSecret });
 
+        Func<IServiceProvider, IMasterKey> patientsMasterKey = openBao is null
+            ? services => new DevelopmentMasterKey(selectedMasterKey, services.GetRequiredService<IHostEnvironment>())
+            : _ => new OpenBaoTransitMasterKey(openBao.Patients);
+        Func<IServiceProvider, IMasterKey> careMasterKey = openBao is null
+            ? services => new DevelopmentMasterKey(selectedMasterKey, services.GetRequiredService<IHostEnvironment>())
+            : _ => new OpenBaoTransitMasterKey(openBao.Care);
+
         var keysConnectionString = WithDatabaseSuffix(selectedConnectionString, "_keys");
         var careConnectionString = WithDatabaseSuffix(selectedConnectionString, "_care");
 
@@ -95,7 +110,7 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         var host = await StartPatientsHostAsync(
                 selectedConnectionString,
                 keysConnectionString,
-                selectedMasterKey,
+                patientsMasterKey,
                 selectedPseudonymSecrets,
                 orphanedLoginSweepInterval ?? DefaultOrphanedLoginSweepInterval,
                 selectedRabbitMqUri,
@@ -104,9 +119,9 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
 
         try
         {
-            var care = await CareService.StartAsync(careConnectionString, keysConnectionString, selectedMasterKey, selectedRabbitMqUri, ExchangeName, cancellationToken)
+            var care = await CareService.StartAsync(careConnectionString, keysConnectionString, careMasterKey, selectedRabbitMqUri, ExchangeName, cancellationToken)
                 .ConfigureAwait(false);
-            return new CryptoShreddingApplication(host, care, selectedConnectionString);
+            return new CryptoShreddingApplication(host, care, selectedConnectionString, keysConnectionString);
         }
         catch
         {
@@ -215,6 +230,49 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         _care.EncryptPlaintextAsync(cancellationToken);
 
     /// <summary>
+    /// Moves every stored patient key to the latest version of the master key, and returns how many it
+    /// moved. Run it after rotating the master key, and retire the old version only once it returns
+    /// zero. Under <see cref="DevelopmentMasterKey"/> there is only one version, so nothing ever moves.
+    /// </summary>
+    public Task<int> RewrapStoredKeysAsync(CancellationToken cancellationToken = default) =>
+        _host.Services.GetRequiredService<IDataSubjectKeyRewrapper>().RewrapAsync(cancellationToken);
+
+    /// <summary>
+    /// Reads the master key's versions and counts the stored patient keys per version they are
+    /// wrapped under, to see where a rotation stands.
+    /// </summary>
+    public async Task<MasterKeyStatus> ReadMasterKeyStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var versions = await _host.Services.GetRequiredService<IMasterKey>()
+            .GetVersionsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var storedKeys = new Dictionary<int, int>();
+        var connection = new NpgsqlConnection(_keysConnectionString);
+        await using (connection.ConfigureAwait(false))
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            var command = new NpgsqlCommand(
+                "select master_key_version, count(*) from thessera_keys.data_subject_keys group by master_key_version order by master_key_version",
+                connection);
+            await using (command.ConfigureAwait(false))
+            {
+                var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        storedKeys[reader.GetInt32(0)] = (int)reader.GetInt64(1);
+                    }
+                }
+            }
+        }
+
+        return new MasterKeyStatus(versions.Latest, versions.OldestDecryptable, storedKeys);
+    }
+
+    /// <summary>
     /// The id of the patient's stream in Marten's tables.
     /// </summary>
     public static string StreamKey(Guid patientId) => "patient/" + patientId;
@@ -234,13 +292,13 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     private static async Task<IHost> StartPatientsHostAsync(
         string connectionString,
         string keysConnectionString,
-        string masterKey,
+        Func<IServiceProvider, IMasterKey> masterKey,
         PseudonymSecrets pseudonymSecrets,
         TimeSpan orphanedLoginSweepInterval,
         Uri rabbitMqUri,
         CancellationToken cancellationToken)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Services.AddSingleton(provider =>
             new OrphanedLoginSweep(connectionString, provider.GetRequiredService<IServiceScopeFactory>()));
         builder.Services.AddHostedService(provider => new OrphanedLoginSweepService(
@@ -252,7 +310,11 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
             .AddDomainEventsFrom(typeof(Patient).Assembly)
             .UseMartenEventStore(connectionString)
             .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
-            .UseGdpr(keysConnectionString, masterKey, TombstoneRetention, subjectId => new ErasePatient(Guid.Parse(subjectId)))
+            .UseGdpr(
+                keysConnectionString,
+                masterKey,
+                TombstoneRetention,
+                subjectId => new ErasePatient(Guid.Parse(subjectId)))
             .UseKeyedPseudonyms(pseudonymSecrets.CurrentVersion, pseudonymSecrets.Secrets)
             .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
             .CustomizeWolverine(wolverine =>

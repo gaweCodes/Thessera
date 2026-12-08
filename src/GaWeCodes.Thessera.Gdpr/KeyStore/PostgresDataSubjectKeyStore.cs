@@ -1,23 +1,24 @@
+using System.Security.Cryptography;
 using GaWeCodes.Thessera.Application.Privacy;
 using GaWeCodes.Thessera.Gdpr.Encryption;
 using Npgsql;
 
 namespace GaWeCodes.Thessera.Gdpr.KeyStore;
 
-internal sealed class PostgresDataSubjectKeyStore(string connectionString, MasterKey masterKey, TimeProvider time)
+internal sealed class PostgresDataSubjectKeyStore(string connectionString, IMasterKey masterKey, TimeProvider time)
     : IDataSubjectKeyStore, IDisposable, IAsyncDisposable
 {
     private const string LockSubject = "SELECT pg_advisory_xact_lock(hashtextextended(@subject, 0))";
 
     private const string SelectKey =
-        "SELECT wrapped_key FROM thessera_keys.data_subject_keys WHERE subject_id = @subject";
+        "SELECT wrapped_key, master_key_version FROM thessera_keys.data_subject_keys WHERE subject_id = @subject";
 
     private const string SelectTombstoneExists =
         "SELECT EXISTS (SELECT 1 FROM thessera_keys.data_subject_tombstones WHERE subject_id = @subject)";
 
     private const string InsertKey =
-        "INSERT INTO thessera_keys.data_subject_keys (subject_id, wrapped_key, created_at) " +
-        "VALUES (@subject, @wrapped_key, @created_at)";
+        "INSERT INTO thessera_keys.data_subject_keys (subject_id, wrapped_key, master_key_version, created_at) " +
+        "VALUES (@subject, @wrapped_key, @master_key_version, @created_at)";
 
     private const string EraseSubject =
         LockSubject + "; " +
@@ -40,7 +41,9 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
         using var command = _dataSource.CreateCommand(SelectKey);
         command.Parameters.AddWithValue("subject", subjectId);
 
-        return command.ExecuteScalar() is byte[] wrapped ? masterKey.Unwrap(subjectId, wrapped) : null;
+        using var reader = command.ExecuteReader();
+
+        return reader.Read() ? masterKey.Unwrap(subjectId, ReadWrapped(reader)) : null;
     }
 
     public async ValueTask<byte[]?> FindKeyAsync(string subjectId, CancellationToken cancellationToken)
@@ -52,9 +55,20 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
         {
             command.Parameters.AddWithValue("subject", subjectId);
 
-            return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] wrapped
-                ? masterKey.Unwrap(subjectId, wrapped)
-                : null;
+            WrappedDataSubjectKey? wrapped = null;
+
+            var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    wrapped = ReadWrapped(reader);
+                }
+            }
+
+            return wrapped is null
+                ? null
+                : await masterKey.UnwrapAsync(subjectId, wrapped, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -71,15 +85,24 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
             lockSubject.ExecuteNonQuery();
         }
 
+        WrappedDataSubjectKey? existing = null;
+
         using (var select = new NpgsqlCommand(SelectKey, connection, transaction))
         {
             select.Parameters.AddWithValue("subject", subjectId);
 
-            if (select.ExecuteScalar() is byte[] wrapped)
+            using var reader = select.ExecuteReader();
+
+            if (reader.Read())
             {
-                transaction.Commit();
-                return masterKey.Unwrap(subjectId, wrapped);
+                existing = ReadWrapped(reader);
             }
+        }
+
+        if (existing is not null)
+        {
+            transaction.Commit();
+            return masterKey.Unwrap(subjectId, existing);
         }
 
         using (var tombstone = new NpgsqlCommand(SelectTombstoneExists, connection, transaction))
@@ -94,18 +117,29 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
             }
         }
 
-        var key = PersonalDataCipher.CreateKey();
+        var key = new byte[PersonalDataCipher.KeySize];
 
-        using (var insert = new NpgsqlCommand(InsertKey, connection, transaction))
+        try
         {
-            insert.Parameters.AddWithValue("subject", subjectId);
-            insert.Parameters.AddWithValue("wrapped_key", masterKey.Wrap(subjectId, key));
-            insert.Parameters.AddWithValue("created_at", time.GetUtcNow());
-            insert.ExecuteNonQuery();
-        }
+            var wrapped = masterKey.CreateKey(subjectId, key);
 
-        transaction.Commit();
-        return key;
+            using (var insert = new NpgsqlCommand(InsertKey, connection, transaction))
+            {
+                insert.Parameters.AddWithValue("subject", subjectId);
+                insert.Parameters.AddWithValue("wrapped_key", wrapped.Ciphertext);
+                insert.Parameters.AddWithValue("master_key_version", wrapped.MasterKeyVersion);
+                insert.Parameters.AddWithValue("created_at", time.GetUtcNow());
+                insert.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+            return key;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw;
+        }
     }
 
     public async Task EraseAsync(string subjectId, DateTimeOffset erasedAt, CancellationToken cancellationToken)
@@ -161,6 +195,9 @@ internal sealed class PostgresDataSubjectKeyStore(string connectionString, Maste
             return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private static WrappedDataSubjectKey ReadWrapped(NpgsqlDataReader reader) =>
+        new(reader.GetString(0), reader.GetInt32(1));
 
     public void Dispose() => _dataSource.Dispose();
 

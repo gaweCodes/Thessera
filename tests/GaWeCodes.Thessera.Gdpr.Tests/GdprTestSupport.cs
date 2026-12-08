@@ -1,6 +1,9 @@
 using GaWeCodes.Thessera.Core.DependencyInjection;
 using GaWeCodes.Thessera.Core.Startup;
+using GaWeCodes.Thessera.Gdpr;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 
 namespace GaWeCodes.Thessera.Tests;
 
@@ -9,6 +12,9 @@ internal static class GdprTestSupport
     public const string MasterKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
     public const string OtherMasterKey = "Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=";
+
+    public static Func<IServiceProvider, IMasterKey> DevelopmentKey(string key) =>
+        _ => new DevelopmentMasterKey(key, new TestEnvironment(Environments.Development));
 
     public static async Task<ServiceProvider> BuildAndStartAsync(Action<ThesseraOptions> configure)
     {
@@ -40,4 +46,15 @@ internal static class GdprTestSupport
             }
         }
     }
+}
+
+internal sealed class TestEnvironment(string environmentName) : IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = environmentName;
+
+    public string ApplicationName { get; set; } = "Thessera.Tests";
+
+    public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
 }

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>The master key of GaWeCodes.Thessera.Gdpr in OpenBao Transit: the key that wraps every data-subject key never leaves OpenBao, can be rotated there, and the data-subject keys are re-wrapped to its latest version without being exposed. Authenticates with AppRole.</Description>
+    <PackageTags>gdpr;crypto-shredding;openbao;vault;transit;kms;key-rotation;envelope-encryption</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GaWeCodes.Thessera.Gdpr\GaWeCodes.Thessera.Gdpr.csproj" />
+  </ItemGroup>
+
+</Project>

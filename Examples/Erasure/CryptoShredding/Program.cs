@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using CryptoShredding;
 using GaWeCodes.Thessera.Application.Results;
+using GaWeCodes.Thessera.Gdpr.OpenBao;
 
 var connectionString = Environment.GetEnvironmentVariable("THESSERA_EXAMPLE_POSTGRES")
     ?? CryptoShreddingApplication.DefaultConnectionString;
@@ -9,8 +10,9 @@ var rabbitMqUri = new Uri(Environment.GetEnvironmentVariable("THESSERA_EXAMPLE_R
     ?? CryptoShreddingApplication.DefaultRabbitMqUri);
 var masterKey = Environment.GetEnvironmentVariable("THESSERA_EXAMPLE_MASTER_KEY")
     ?? CryptoShreddingApplication.DefaultMasterKey;
+var openBao = ReadOpenBaoMasterKey();
 
-await using var app = await CryptoShreddingApplication.StartAsync(connectionString, rabbitMqUri, masterKey);
+await using var app = await CryptoShreddingApplication.StartAsync(connectionString, rabbitMqUri, masterKey, openBao);
 
 while (true)
 {
@@ -25,6 +27,8 @@ while (true)
     Console.WriteLine("8) Sign in");
     Console.WriteLine("9) Remove orphaned logins");
     Console.WriteLine("10) Encrypt plaintext care plans");
+    Console.WriteLine("11) Re-wrap stored keys");
+    Console.WriteLine("12) Show master key status");
     Console.WriteLine("0) Exit");
     Console.Write("Select: ");
 
@@ -138,6 +142,18 @@ while (true)
         case "10":
             Console.WriteLine($"Encrypted the name of {await app.EncryptPlaintextCarePlansAsync()} care plan(s).");
             break;
+        case "11":
+            Console.WriteLine($"Re-wrapped {await app.RewrapStoredKeysAsync()} stored key(s).");
+            break;
+        case "12":
+            var status = await app.ReadMasterKeyStatusAsync();
+            Console.WriteLine($"Latest master key version: {status.LatestVersion}; oldest still decrypting: {status.OldestDecryptableVersion}.");
+            Console.WriteLine(status.StoredKeysByVersion.Count == 0
+                ? "No stored keys."
+                : string.Join(Environment.NewLine, status.StoredKeysByVersion
+                    .OrderBy(stored => stored.Key)
+                    .Select(stored => $"{stored.Value} stored key(s) wrapped under version {stored.Key}")));
+            break;
         case "0":
             return;
         default:
@@ -152,3 +168,33 @@ static void Print<TResult>(string operation, Result<TResult> result)
 
 static void PrintEnvelope(ResultEnvelope envelope) =>
     Console.WriteLine(JsonSerializer.Serialize(envelope, CryptoShreddingJson.Options));
+
+static OpenBaoMasterKeySettings? ReadOpenBaoMasterKey()
+{
+    var address = Environment.GetEnvironmentVariable("THESSERA_EXAMPLE_OPENBAO");
+    if (string.IsNullOrWhiteSpace(address))
+    {
+        return null;
+    }
+
+    return new OpenBaoMasterKeySettings(
+        new OpenBaoTransitOptions
+        {
+            Address = new Uri(address),
+            KeyName = RequireOpenBaoVariable("THESSERA_EXAMPLE_OPENBAO_KEY"),
+            RoleId = RequireOpenBaoVariable("THESSERA_EXAMPLE_OPENBAO_PATIENTS_ROLE_ID"),
+            SecretId = RequireOpenBaoVariable("THESSERA_EXAMPLE_OPENBAO_PATIENTS_SECRET_ID"),
+        },
+        new OpenBaoTransitOptions
+        {
+            Address = new Uri(address),
+            KeyName = RequireOpenBaoVariable("THESSERA_EXAMPLE_OPENBAO_KEY"),
+            RoleId = RequireOpenBaoVariable("THESSERA_EXAMPLE_OPENBAO_CARE_ROLE_ID"),
+            SecretId = RequireOpenBaoVariable("THESSERA_EXAMPLE_OPENBAO_CARE_SECRET_ID"),
+        });
+}
+
+static string RequireOpenBaoVariable(string name) =>
+    Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+        ? value
+        : throw new InvalidOperationException($"THESSERA_EXAMPLE_OPENBAO is set, so {name} must be set too.");

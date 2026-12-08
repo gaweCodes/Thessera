@@ -2,7 +2,9 @@
 
 - **Status:** Superseded by [0040](0040-a-domain-event-carries-the-personal-data-its-state-needs.md)
   for which aggregates need the package — every one whose state is personal, not only an
-  event-sourced one; unchanged otherwise.
+  event-sourced one; superseded by
+  [0041](0041-the-master-key-lives-in-a-kms-and-rotates-there.md) for where the master key lives and
+  how it rotates; unchanged otherwise.
 - **Date:** 2026-12-02
 
 ## Context

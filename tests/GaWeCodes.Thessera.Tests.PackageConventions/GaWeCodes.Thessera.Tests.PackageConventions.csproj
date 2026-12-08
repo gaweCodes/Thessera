@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GaWeCodes.Thessera.Gdpr\GaWeCodes.Thessera.Gdpr.csproj" />
+    <ProjectReference Include="..\..\src\GaWeCodes.Thessera.Gdpr.OpenBao\GaWeCodes.Thessera.Gdpr.OpenBao.csproj" />
     <ProjectReference Include="..\..\src\GaWeCodes.Thessera.Persistence.EfCore.Postgres\GaWeCodes.Thessera.Persistence.EfCore.Postgres.csproj" />
     <ProjectReference Include="..\GaWeCodes.Thessera.Tests.EfCore\GaWeCodes.Thessera.Tests.EfCore.csproj" />
     <ProjectReference Include="..\..\src\GaWeCodes.Thessera.Persistence.Marten\GaWeCodes.Thessera.Persistence.Marten.csproj" />

@@ -13,6 +13,7 @@
     <PackageReference Include="GaWeCodes.Thessera.Persistence.Marten" Version="[$(ThesseraVersion)]" />
     <PackageReference Include="GaWeCodes.Thessera.Messaging.RabbitMq" Version="[$(ThesseraVersion)]" />
     <PackageReference Include="GaWeCodes.Thessera.Gdpr" Version="[$(ThesseraVersion)]" />
+    <PackageReference Include="GaWeCodes.Thessera.Gdpr.OpenBao" Version="[$(ThesseraVersion)]" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>

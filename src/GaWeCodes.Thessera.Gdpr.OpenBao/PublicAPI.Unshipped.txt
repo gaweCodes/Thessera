@@ -1,0 +1,23 @@
+#nullable enable
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.CreateKey(string! subjectId, System.Span<byte> key) -> GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.Dispose() -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.GetVersionsAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Gdpr.MasterKeyVersions!>!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.OpenBaoTransitMasterKey(GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions! options) -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.RewrapAsync(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!>!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.Unwrap(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped) -> byte[]!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.UnwrapAsync(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]!>
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.Address.get -> System.Uri!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.Address.init -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.AppRoleMount.get -> string!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.AppRoleMount.init -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.KeyName.get -> string!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.KeyName.init -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.OpenBaoTransitOptions() -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.RoleId.get -> string!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.RoleId.init -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.SecretId.get -> string!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.SecretId.init -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.TransitMount.get -> string!
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.TransitMount.init -> void

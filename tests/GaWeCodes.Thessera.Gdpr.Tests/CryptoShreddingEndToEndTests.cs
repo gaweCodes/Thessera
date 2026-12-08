@@ -122,7 +122,7 @@ public sealed class CryptoShreddingEndToEndTests(PostgreSqlFixture fixture)
                         .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup);
                     options.UseGdpr(
                         fixture.ConnectionString,
-                        GdprTestSupport.MasterKey,
+                        GdprTestSupport.DevelopmentKey(GdprTestSupport.MasterKey),
                         TimeSpan.FromDays(30),
                         static subjectId => new ErasePatient(new PatientId(Guid.Parse(subjectId))));
                 });

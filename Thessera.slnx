@@ -5,6 +5,7 @@
     <Project Path="src/GaWeCodes.Thessera.Core/GaWeCodes.Thessera.Core.csproj" />
     <Project Path="src/GaWeCodes.Thessera.Domain/GaWeCodes.Thessera.Domain.csproj" />
     <Project Path="src/GaWeCodes.Thessera.Gdpr/GaWeCodes.Thessera.Gdpr.csproj" />
+    <Project Path="src/GaWeCodes.Thessera.Gdpr.OpenBao/GaWeCodes.Thessera.Gdpr.OpenBao.csproj" />
     <Project Path="src/GaWeCodes.Thessera.Messaging.RabbitMq/GaWeCodes.Thessera.Messaging.RabbitMq.csproj" />
     <Project Path="src/GaWeCodes.Thessera.Persistence.EfCore/GaWeCodes.Thessera.Persistence.EfCore.csproj" />
     <Project Path="src/GaWeCodes.Thessera.Persistence.EfCore.Postgres/GaWeCodes.Thessera.Persistence.EfCore.Postgres.csproj" />
@@ -18,6 +19,7 @@
     <Project Path="tests/GaWeCodes.Thessera.Application.Tests/GaWeCodes.Thessera.Application.Tests.csproj" />
     <Project Path="tests/GaWeCodes.Thessera.Core.Tests/GaWeCodes.Thessera.Core.Tests.csproj" />
     <Project Path="tests/GaWeCodes.Thessera.Domain.Tests/GaWeCodes.Thessera.Domain.Tests.csproj" />
+    <Project Path="tests/GaWeCodes.Thessera.Gdpr.OpenBao.Tests/GaWeCodes.Thessera.Gdpr.OpenBao.Tests.csproj" />
     <Project Path="tests/GaWeCodes.Thessera.Gdpr.Tests/GaWeCodes.Thessera.Gdpr.Tests.csproj" />
     <Project Path="tests/GaWeCodes.Thessera.Messaging.RabbitMq.Tests/GaWeCodes.Thessera.Messaging.RabbitMq.Tests.csproj" />
     <Project Path="tests/GaWeCodes.Thessera.Tests.PackageConventions/GaWeCodes.Thessera.Tests.PackageConventions.csproj" />

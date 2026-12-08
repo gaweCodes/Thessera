@@ -121,7 +121,9 @@ builder.AddThessera(options =>
 
     options.UseGdpr(
         keyStoreConnectionString,
-        masterKey,
+        services => new DevelopmentMasterKey(
+            builder.Configuration["Gdpr:DevelopmentMasterKey"]!,
+            services.GetRequiredService<IHostEnvironment>()),
         tombstoneRetention: TimeSpan.FromDays(90),
         subjectId => new ErasePatient(new PatientId(Guid.Parse(subjectId))));
 });
@@ -132,10 +134,16 @@ because the erase command travels through the durable outbox.
 
 - `keyStoreConnectionString` points to a database **of its own**, never the aggregate store's.
   There is no fallback: keys kept with the data would come back with every restore of it.
-- `masterKey` is 32 random bytes, Base64-encoded, from your secret store — for example
-  `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))`, generated once. Every stored key
-  is wrapped under it, so a dump of the key store alone decrypts nothing. **Losing it loses every
-  personal field for good.**
+- The second argument creates the master key, an `IMasterKey`. Every stored key is wrapped under
+  it, so a dump of the key store alone decrypts nothing. **Losing it loses every personal field for
+  good.**
+  - In development, `DevelopmentMasterKey` takes 32 random bytes, Base64-encoded — for example
+    `Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))`, generated once. It cannot be
+    rotated, and outside the `Development` environment it refuses to be created.
+  - Everywhere else, the master key lives in a key management service and never leaves it.
+    [`GaWeCodes.Thessera.Gdpr.OpenBao`](../GaWeCodes.Thessera.Gdpr.OpenBao/README.md) keeps it in
+    OpenBao Transit; for another KMS, implement `IMasterKey`. See
+    [Rotating the master key](#rotating-the-master-key).
 - `tombstoneRetention` is how long an erasure keeps being re-applied. Make it at least as long as
   you keep your oldest backup of the data.
 - The last argument turns a subject's id — the `[DataSubject]` value as text — into the erase command
@@ -172,14 +180,17 @@ not retry it — the subject is gone, and a retry would only fail again.
 ### 5. Wire a receiving service
 
 ```csharp
-options.UseGdprReadOnly(ownersKeyStoreConnectionString, ownersMasterKey);
+options.UseGdprReadOnly(
+    ownersKeyStoreConnectionString,
+    _ => new OpenBaoTransitMasterKey(readerRoleOfTheOwnersMasterKey));
 ```
 
 A key belongs to its subject, not to a service. A service that receives integration events with
 marked fields reads the owning service's keys and nothing else: it never creates, deletes or
 tombstones one, and never creates the schema. Read access to `thessera_keys.data_subject_keys`
-suffices. It depends on the owning key store being reachable to read a marked field, and it still
-handles the owner's removal event to delete whatever it derived and stored itself.
+suffices, and a master key that may only unwrap — in OpenBao, a role with `decrypt` alone. It
+depends on the owning key store and the master key being reachable to read a marked field, and it
+still handles the owner's removal event to delete whatever it derived and stored itself.
 
 It may mark personal fields in its own events and messages, too. They are encrypted with the key
 the owning service created for the subject, exactly as on the owner, and are shredded with it. What
@@ -198,12 +209,21 @@ theirs. Otherwise create it in your migrations:
 ```sql
 CREATE SCHEMA IF NOT EXISTS thessera_keys;
 CREATE TABLE IF NOT EXISTS thessera_keys.data_subject_keys (
-    subject_id text PRIMARY KEY, wrapped_key bytea NOT NULL, created_at timestamptz NOT NULL);
+    subject_id text PRIMARY KEY, wrapped_key text NOT NULL, master_key_version integer NOT NULL,
+    created_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS data_subject_keys_master_key_version
+    ON thessera_keys.data_subject_keys (master_key_version);
 CREATE TABLE IF NOT EXISTS thessera_keys.data_subject_tombstones (
     subject_id text PRIMARY KEY, erased_at timestamptz NOT NULL);
 ```
 
-A host whose key store lacks the schema does not start.
+A host whose key store lacks the schema does not start. Neither does one whose key table still has
+the layout of an earlier version, without `master_key_version`: recreate the schema, because keys
+wrapped in the earlier format cannot be read.
+
+At start, the host also checks the master key against the stored keys. It does not start if a key
+is wrapped under a version the master key can no longer unwrap, or if the master key is not the one
+the keys were wrapped with — every personal field would be unreadable.
 
 ## Personal data in a state-stored aggregate
 
@@ -264,8 +284,35 @@ at start.
   `UseGdprReadOnly` cannot tell an erased subject from one whose key was never created, so it leaves
   such plaintext as it is and its own erasure removes the row.
 
+## Rotating the master key
+
+A master key in a KMS is versioned there. Rotating it never touches the personal data; it moves the
+stored data-subject keys to the master key's newest version, as decided in
+[ADR 0041](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0041-the-master-key-lives-in-a-kms-and-rotates-there.md):
+
+1. Rotate the master key in the KMS. New keys are wrapped under the new version at once; the older
+   versions keep unwrapping.
+2. Re-wrap the stored keys on the owning service:
+
+   ```csharp
+   var rewrapped = await app.Services.GetRequiredService<IDataSubjectKeyRewrapper>()
+       .RewrapAsync(cancellationToken);
+   ```
+
+   The KMS unwraps and wraps each key internally, so no data-subject key reaches the service. The
+   run is safe while the service serves requests and safe to repeat; a key erased meanwhile stays
+   erased. It returns how many keys it moved — zero once none is left behind.
+3. Retire the older versions in the KMS, once step 2 returned zero. A copy of the key store taken
+   before the rotation is then worthless.
+
+Retiring too early stops every host at start with the number of keys left behind. The
+[OpenBao package](../GaWeCodes.Thessera.Gdpr.OpenBao/README.md#rotating-the-master-key) shows the
+three steps against OpenBao. `DevelopmentMasterKey` has a single version and cannot be rotated.
+
 ## Operating it
 
+- **Back the master key up apart from the data**, and the key store too. In a KMS, that is the
+  KMS's own backup.
 - **Back the key store up on its own, and never restore it with the data.** Restore it only when
   it is itself lost. Erasures between its last backup and the loss are lost with it, so its backup
   interval bounds that window.
@@ -311,6 +358,11 @@ at start.
   every write and read. Types without marked fields pay nothing.
 
 ## Extending it
+
+The master key is a seam of its own. To keep it in another KMS, implement `IMasterKey` — create a
+key, unwrap it synchronously and asynchronously, re-wrap it under the latest version, and report
+which versions exist — and return it from the factory you pass to `UseGdpr` or `UseGdprReadOnly`.
+A wrapped key must not unwrap under another subject's id.
 
 The PostgreSQL table is the default key store, not the only one. To keep keys in a KMS or an HSM,
 implement `IDataSubjectKeyStore` — keys *and* tombstones, because a key deleted without its
@@ -433,6 +485,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
 - `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
+- `GaWeCodes.Thessera.Gdpr.OpenBao` — the master key of `Gdpr` in OpenBao Transit, rotatable there.
 - `GaWeCodes.Thessera.Testing` — convention checks and test helpers for all of the above.
 - `GaWeCodes.Thessera.Analyzers` — the compile-time twin of those conventions, in every host.
 

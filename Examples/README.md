@@ -38,7 +38,8 @@ events or cross the broker, it is crypto-shredded instead, as decided in
   login by a keyed pseudonym
   ([ADR 0032](../docs/architecture/0032-a-findable-identity-is-keyed-by-a-versioned-hmac-pseudonym.md)),
   so the login is found again on every sign-in without being stored, and moves it to a new secret on
-  sign-in.
+  sign-in. It optionally wraps the patients' keys through OpenBao instead of the built-in
+  development master key, and then rotates the master key without the data ever being re-encrypted.
 
 Every tier that defines a Thessera aggregate, including the MixedPersistence and Erasure examples, also
 references `GaWeCodes.Thessera.Analyzers` as a `PrivateAssets="all"` build-time dependency - it turns

@@ -194,6 +194,18 @@ to be confused with Marten's stream tombstone under
 [0038](architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md) and
 [0039](architecture/0039-an-erased-data-subject-is-an-expected-failure.md).
 
+### Master key, re-wrap
+
+The key-encryption key that wraps every data-subject key the PostgreSQL key store keeps, so a dump
+of the key store alone decrypts nothing. Outside development it lives in a key management service —
+OpenBao Transit, through `GaWeCodes.Thessera.Gdpr.OpenBao` — and never leaves it; there it has
+versions, and a wrapped key records the one it was wrapped under. Re-wrapping moves a stored
+data-subject key to the master key's latest version without exposing it, which is how a rotation
+reaches the keys already stored: rotate in the KMS, re-wrap through `IDataSubjectKeyRewrapper`,
+then retire the old versions. It re-encrypts no personal data. Not to be confused with the *secret
+version* of a keyed pseudonym — see
+[0041](architecture/0041-the-master-key-lives-in-a-kms-and-rotates-there.md).
+
 ### Keyed pseudonym, secret version
 
 A deterministic HMAC of an identity under a secret, used where the identity itself would be a key:

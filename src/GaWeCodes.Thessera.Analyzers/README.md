@@ -211,6 +211,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
 - `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
+- `GaWeCodes.Thessera.Gdpr.OpenBao` — the master key of `Gdpr` in OpenBao Transit, rotatable there.
 - `GaWeCodes.Thessera.Testing` — convention checks and test helpers for all of the above.
 - `GaWeCodes.Thessera.Analyzers` — the compile-time twin of those conventions, in every host.
 

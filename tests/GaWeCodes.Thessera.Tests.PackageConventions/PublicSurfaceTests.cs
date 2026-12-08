@@ -1,4 +1,5 @@
 using System.Reflection;
+using GaWeCodes.Thessera.Gdpr.OpenBao;
 using GaWeCodes.Thessera.Persistence.EfCore.StateStored;
 using GaWeCodes.Thessera.Npgsql;
 using GaWeCodes.Thessera.Testing;
@@ -26,8 +27,10 @@ public sealed class PublicSurfaceTests
 
     private static readonly Assembly Gdpr = typeof(GdprExtensions).Assembly;
 
+    private static readonly Assembly GdprOpenBao = typeof(OpenBaoTransitMasterKey).Assembly;
+
     private static readonly Assembly[] AllAssemblies =
-        [Core, WolverineAdapter, NpgsqlFaults, EfCore, EfCorePostgres, Marten, RabbitMq, Testing, Gdpr];
+        [Core, WolverineAdapter, NpgsqlFaults, EfCore, EfCorePostgres, Marten, RabbitMq, Testing, Gdpr, GdprOpenBao];
 
     private static readonly string[] IntendedCoreApi =
     [
@@ -128,8 +131,19 @@ public sealed class PublicSurfaceTests
     [
         "GaWeCodes.Thessera.GdprExtensions",
         "GaWeCodes.Thessera.Gdpr.DataSubjectTombstone",
+        "GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyRewrapper",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore",
+        "GaWeCodes.Thessera.Gdpr.IMasterKey",
+        "GaWeCodes.Thessera.Gdpr.MasterKeyVersions",
+        "GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey",
+    ];
+
+    private static readonly string[] IntendedGdprOpenBaoApi =
+    [
+        "GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey",
+        "GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions",
     ];
 
     private static readonly string[] ExtensionPoints =
@@ -137,7 +151,9 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IFeatureAdapter",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IJsonSerializationContributor",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader",
+        "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyRewrapper",
         "GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore",
+        "GaWeCodes.Thessera.Gdpr.IMasterKey",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IPersonalDataProtector",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IRuntimeActivator",
         "GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IWiringSnapshot",
@@ -219,6 +235,7 @@ public sealed class PublicSurfaceTests
             { "GaWeCodes.Thessera.Persistence.Marten", IntendedMartenApi },
             { "GaWeCodes.Thessera.Messaging.RabbitMq", IntendedRabbitMqApi },
             { "GaWeCodes.Thessera.Gdpr", [.. IntendedGdprApi.Concat(CodeGenerationTypesInGdpr)] },
+            { "GaWeCodes.Thessera.Gdpr.OpenBao", IntendedGdprOpenBaoApi },
         };
 
     [Theory]
@@ -252,6 +269,7 @@ public sealed class PublicSurfaceTests
             .Concat(IntendedMartenApi)
             .Concat(IntendedRabbitMqApi)
             .Concat(IntendedGdprApi)
+            .Concat(IntendedGdprOpenBaoApi)
             .ToArray();
 
         var leaked = AllAssemblies
@@ -275,7 +293,7 @@ public sealed class PublicSurfaceTests
     [Fact]
     public void TheCoreNamesNoSatelliteAssembly()
     {
-        var satellites = new[] { WolverineAdapter, EfCore, Marten, RabbitMq, Gdpr }
+        var satellites = new[] { WolverineAdapter, EfCore, Marten, RabbitMq, Gdpr, GdprOpenBao }
             .Select(assembly => assembly.GetName().Name!)
             .ToArray();
 

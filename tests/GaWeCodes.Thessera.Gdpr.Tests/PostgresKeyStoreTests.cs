@@ -12,7 +12,9 @@ namespace GaWeCodes.Thessera.Tests;
 public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
 {
     private const string EmptyDatabase = "gdpr_key_store_schema";
-    private const string CreateEmptyDatabase = "CREATE DATABASE " + EmptyDatabase;
+    private const string RotationDatabase = "gdpr_master_key_rotation";
+    private const string RetiredEarlyDatabase = "gdpr_master_key_retired_early";
+    private const string EarlierLayoutDatabase = "gdpr_key_store_earlier_layout";
     private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
     [Fact]
@@ -22,7 +24,7 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
         var database = await CreateEmptyDatabaseAsync();
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GdprTestSupport.BuildAndStartAsync(
-            options => options.UseGdprReadOnly(database, GdprTestSupport.MasterKey)));
+            options => options.UseGdprReadOnly(database, GdprTestSupport.DevelopmentKey(GdprTestSupport.MasterKey))));
         Assert.Contains("thessera_keys", failure.Message, StringComparison.Ordinal);
         Assert.False(await TableExistsAsync(database, "thessera_keys.data_subject_keys"));
 
@@ -33,7 +35,7 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
         }
 
         await using var reader = await GdprTestSupport.BuildAndStartAsync(
-            options => options.UseGdprReadOnly(database, GdprTestSupport.MasterKey));
+            options => options.UseGdprReadOnly(database, GdprTestSupport.DevelopmentKey(GdprTestSupport.MasterKey)));
     }
 
     [Fact]
@@ -45,7 +47,7 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
         var key = owner.GetRequiredService<IDataSubjectKeyStore>().GetOrCreateKey(subject);
 
         await using var reader = await GdprTestSupport.BuildAndStartAsync(
-            options => options.UseGdprReadOnly(fixture.ConnectionString, GdprTestSupport.MasterKey));
+            options => options.UseGdprReadOnly(fixture.ConnectionString, GdprTestSupport.DevelopmentKey(GdprTestSupport.MasterKey)));
 
         Assert.Equal(key, reader.GetRequiredService<IDataSubjectKeyReader>().FindKey(subject));
         Assert.Equal(key, owner.GetRequiredService<IDataSubjectKeyStore>().GetOrCreateKey(subject));
@@ -67,18 +69,85 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
     }
 
     [Fact]
-    public async Task AKeyWrappedWithAnotherMasterKey_CannotBeRead()
+    public async Task AHostWithAnotherMasterKey_DoesNotStart()
     {
         Assert.SkipUnless(fixture.Available, fixture.SkipReason);
         var subject = Guid.NewGuid().ToString();
         await using var owner = await OwningAsync(fixture.ConnectionString, GdprTestSupport.MasterKey);
         _ = owner.GetRequiredService<IDataSubjectKeyStore>().GetOrCreateKey(subject);
 
-        await using var stranger = await GdprTestSupport.BuildAndStartAsync(
-            options => options.UseGdprReadOnly(fixture.ConnectionString, GdprTestSupport.OtherMasterKey));
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GdprTestSupport.BuildAndStartAsync(
+            options => options.UseGdprReadOnly(fixture.ConnectionString, GdprTestSupport.DevelopmentKey(GdprTestSupport.OtherMasterKey))));
 
-        Assert.ThrowsAny<CryptographicException>(
-            () => stranger.GetRequiredService<IDataSubjectKeyReader>().FindKey(subject));
+        Assert.IsType<CryptographicException>(failure.InnerException, exactMatch: false);
+    }
+
+    [Fact]
+    public async Task RotatingTheMasterKey_RewrapsEveryKeyToTheLatestVersion_SoTheOldOneCanBeRetired()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var database = await CreateEmptyDatabaseAsync(RotationDatabase);
+        var masterKey = new RotatingMasterKey();
+        var subjects = Enumerable.Range(0, 3).Select(static _ => Guid.NewGuid().ToString()).ToList();
+        var erased = Guid.NewGuid().ToString();
+        await using var owner = await OwningAsync(database, _ => masterKey);
+        var store = owner.GetRequiredService<IDataSubjectKeyStore>();
+        var keys = subjects.Select(store.GetOrCreateKey).ToList();
+        _ = store.GetOrCreateKey(erased);
+        await store.EraseAsync(erased, DateTimeOffset.UnixEpoch, TestContext.Current.CancellationToken);
+
+        masterKey.Rotate();
+        var rewrapped = await owner.GetRequiredService<IDataSubjectKeyRewrapper>().RewrapAsync(TestContext.Current.CancellationToken);
+        masterKey.OldestDecryptable = masterKey.Latest;
+
+        Assert.Equal(subjects.Count, rewrapped);
+        Assert.All(await StoredVersionsAsync(database), static version => Assert.Equal(2, version));
+        await using var reader = await GdprTestSupport.BuildAndStartAsync(
+            options => options.UseGdprReadOnly(database, _ => masterKey));
+        Assert.Equal(keys, subjects.Select(reader.GetRequiredService<IDataSubjectKeyReader>().FindKey));
+        Assert.Null(reader.GetRequiredService<IDataSubjectKeyReader>().FindKey(erased));
+        Assert.Equal(0, await owner.GetRequiredService<IDataSubjectKeyRewrapper>().RewrapAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RetiringAMasterKeyVersionThatStillWrapsKeys_RefusesTheStart()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var database = await CreateEmptyDatabaseAsync(RetiredEarlyDatabase);
+        var masterKey = new RotatingMasterKey();
+        await using (var owner = await OwningAsync(database, _ => masterKey))
+        {
+            _ = owner.GetRequiredService<IDataSubjectKeyStore>().GetOrCreateKey(Guid.NewGuid().ToString());
+        }
+
+        masterKey.Rotate();
+        masterKey.OldestDecryptable = masterKey.Latest;
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => OwningAsync(database, _ => masterKey));
+        Assert.Contains("IDataSubjectKeyRewrapper", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AKeyStoreOfAnEarlierLayout_RefusesTheStart()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var database = await CreateEmptyDatabaseAsync(EarlierLayoutDatabase);
+        await using (var connection = new NpgsqlConnection(database))
+        {
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using var create = new NpgsqlCommand(
+                "CREATE SCHEMA thessera_keys; " +
+                "CREATE TABLE thessera_keys.data_subject_keys (" +
+                "subject_id text PRIMARY KEY, wrapped_key bytea NOT NULL, created_at timestamptz NOT NULL); " +
+                "CREATE TABLE thessera_keys.data_subject_tombstones (" +
+                "subject_id text PRIMARY KEY, erased_at timestamptz NOT NULL);",
+                connection);
+            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GdprTestSupport.BuildAndStartAsync(
+            options => options.UseGdprReadOnly(database, GdprTestSupport.DevelopmentKey(GdprTestSupport.MasterKey))));
+        Assert.Contains("earlier version", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -124,12 +193,33 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
     }
 
     private static Task<ServiceProvider> OwningAsync(string database, string masterKey) =>
+        OwningAsync(database, GdprTestSupport.DevelopmentKey(masterKey));
+
+    private static Task<ServiceProvider> OwningAsync(string database, Func<IServiceProvider, IMasterKey> masterKey) =>
         GdprTestSupport.BuildAndStartAsync(options =>
         {
             options.AddDomainEventsFrom(typeof(PatientRegistered).Assembly);
             options.UseMartenEventStore(database).ProvisionInfrastructure(InfrastructureProvisioning.AtStartup);
             options.UseGdpr(database, masterKey, Retention, static subjectId => new ForgetSubject(subjectId));
         });
+
+    private static async Task<IReadOnlyList<int>> StoredVersionsAsync(string database)
+    {
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(
+            "select master_key_version from thessera_keys.data_subject_keys order by subject_id",
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+        var versions = new List<int>();
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            versions.Add(reader.GetInt32(0));
+        }
+
+        return versions;
+    }
 
     private static async Task<bool> TableExistsAsync(string database, string table)
     {
@@ -141,16 +231,25 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
         return await command.ExecuteScalarAsync(TestContext.Current.CancellationToken) is true;
     }
 
-    private async Task<string> CreateEmptyDatabaseAsync()
+    private async Task<string> CreateEmptyDatabaseAsync(string name = EmptyDatabase)
     {
+        var statement = name switch
+        {
+            EmptyDatabase => "CREATE DATABASE " + EmptyDatabase,
+            RotationDatabase => "CREATE DATABASE " + RotationDatabase,
+            RetiredEarlyDatabase => "CREATE DATABASE " + RetiredEarlyDatabase,
+            EarlierLayoutDatabase => "CREATE DATABASE " + EarlierLayoutDatabase,
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
+        };
+
         await using (var connection = new NpgsqlConnection(fixture.ConnectionString))
         {
             await connection.OpenAsync(TestContext.Current.CancellationToken);
-            await using var create = new NpgsqlCommand(CreateEmptyDatabase, connection);
+            await using var create = new NpgsqlCommand(statement, connection);
             await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
-        return new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Database = EmptyDatabase }.ConnectionString;
+        return new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { Database = name }.ConnectionString;
     }
 
     private sealed record ForgetSubject(string SubjectId) : ICommand;

@@ -271,6 +271,20 @@ public sealed class CryptoShreddingApplicationTests(PostgreSqlFixture postgres, 
         Assert.Equal(livingId, living.Value.PatientId);
     }
 
+    [Fact]
+    public async Task UnderTheDevelopmentMasterKey_ThereIsOnlyOneVersion_AndNothingToRewrap()
+    {
+        await using var app = await StartAsync();
+        await RegisterAsync(app, "Margaret Hamilton");
+
+        Assert.Equal(0, await app.RewrapStoredKeysAsync(TestContext.Current.CancellationToken));
+
+        var status = await app.ReadMasterKeyStatusAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, status.LatestVersion);
+        Assert.Equal(1, status.OldestDecryptableVersion);
+        Assert.True(status.StoredKeysByVersion[1] >= 1);
+    }
+
     private async Task<CryptoShreddingApplication> StartAsync(PseudonymSecrets? pseudonymSecrets = null)
     {
         Assert.SkipUnless(postgres.Available, postgres.SkipReason);

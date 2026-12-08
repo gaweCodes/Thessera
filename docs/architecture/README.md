@@ -29,7 +29,7 @@ downwards.
 - **Everything else** sits on top of `Core` and is where the vendors appear. `Wolverine` brings the
   message engine; `Npgsql` brings PostgreSQL error translation; the two persistence packages bring
   a store; `Messaging.RabbitMq` brings a transport; `Gdpr` brings crypto-shredding of personal data
-  in events.
+  in events; `Gdpr.OpenBao` sits on `Gdpr` alone and keeps its master key in OpenBao.
 
 The graph above `Core` is not a tree — both store packages sit on `Wolverine` *and* on `Npgsql`,
 because an outbox needs the engine and PostgreSQL errors are shared by both stores. `Testing` sits
@@ -204,6 +204,10 @@ What the picture is trying to make obvious:
 - [0040 — A domain event carries the personal data its state needs, marked](0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
   Why an aggregate's personal state cannot stay out of its events, why such a field is marked
   instead, and why the Gdpr package is for every aggregate whose state is personal.
+- [0041 — The master key lives in a KMS and rotates there](0041-the-master-key-lives-in-a-kms-and-rotates-there.md).
+  Why the key that wraps every data-subject key moves out of configuration into OpenBao Transit, how
+  it is rotated and the stored keys re-wrapped without exposing them, and why a host outside
+  development does not start without it.
 
 ### How the repository is kept honest
 

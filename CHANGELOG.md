@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The CryptoShredding example optionally wraps the patients' keys through OpenBao instead of the
+  built-in development master key: the operator provisions the Transit key and both AppRoles, the
+  application receives nothing but the address, the key name and its credentials through
+  `THESSERA_EXAMPLE_OPENBAO*` environment variables, and the console menu re-wraps the stored keys
+  and shows where a rotation stands.
+
 ### Changed
 
 - The guidance that a domain event carries identities, not personal data, is replaced: an
@@ -19,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the XML documentation of both rebuild runners and `IReadModelRebuilder` say that a failed run
   leaves the read model partial until it is run again, and that nothing pauses the aggregate's
   commands and projections, so a rebuild runs only while they are stopped.
+- The OpenBao package's README documents that each token renewal spends one use of the secret id,
+  that the secret id stays in process memory for those logins until the master key is disposed, and
+  that every call to OpenBao times out after a fixed ten seconds.
 
 ### Fixed
 
@@ -29,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves the event-sourced aggregate unchanged: the history is replayed into a local state that
   replaces the aggregate's only once every event has been applied, and the instance counts as
   loaded only then, so it can be loaded again.
+- Disposing `OpenBaoTransitMasterKey` now zeroes the AppRole credentials it held in memory for its
+  logins.
 
 ## [2.0.0-rc.1] - 2026-12-07
 
