@@ -150,3 +150,9 @@ follows is only what you have to *do*.
     analyzer rules, ADRs, tests and the like — as a number. Word it counter-neutral instead (e.g.
     "our packages", "the analyzer rules"), so the text does not go stale the next time the count
     changes. This is mandatory, with no exception for a count that looks stable today.
+11. **Ground every design decision in recognised literature.** Whether you propose a solution, write
+    an ADR or change behaviour, name the sources it rests on — author, work and, where possible,
+    chapter or item (e.g. Evans, Vernon, Young, Fowler, Hohpe/Woolf, the Framework Design
+    Guidelines, Bloch) — and say where the solution deliberately departs from them and why. Cite
+    only what you are sure the source says; if you are not, say so instead of paraphrasing from
+    memory.
