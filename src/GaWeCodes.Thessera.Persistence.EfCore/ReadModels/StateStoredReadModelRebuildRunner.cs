@@ -46,9 +46,10 @@ public sealed class StateStoredReadModelRebuildRunner<TContext>(IServiceScopeFac
     /// the write database.
     /// </exception>
     /// <remarks>
-    /// The read model is empty from the moment it is cleared until the rebuild finishes, so run this
-    /// where that is acceptable. Your <c>IReadModelRebuilder</c> for this aggregate has to be
-    /// registered.
+    /// The read model is empty from the moment it is cleared until the rebuild finishes, and a run
+    /// that fails leaves it partial until it is run again. Nothing pauses the aggregate's commands
+    /// and projections meanwhile, so run this only while they are stopped. Your
+    /// <c>IReadModelRebuilder</c> for this aggregate has to be registered.
     /// </remarks>
     public async Task RebuildAsync<TAggregate, TKey, TState>(CancellationToken cancellationToken)
         where TAggregate : class, IAggregateRoot<TKey>

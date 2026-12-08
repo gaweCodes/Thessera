@@ -140,6 +140,15 @@ The runner is registered for you. It reads the stored state in batches, rehydrat
 and hands it to your `IReadModelRebuilder<Reading, ReadingId>` — which you register. A state store
 has no history to replay, so a rebuild reconstructs the read model from the current state.
 
+**A rebuild is a maintenance operation, not an online one.** The runner clears the read model first
+and then writes it in batches, so until it finishes, queries see an empty and then a partial model.
+A run that fails or is cancelled leaves it that way; nothing rolls back, and running the rebuild
+again is the way back, since it starts by clearing. Nothing pauses the commands and projections of
+that aggregate meanwhile, so a change made during the run can be missing from the rebuilt model.
+Stop the services that handle them and run the rebuild as a one-off job. Projections still queued
+at that point run after the restart, on the rebuilt model: write the aggregate's version along with
+it, so that their `Version` watermark skips what the rebuild already holds.
+
 ## Mixing this store with the event store
 
 A host is no longer one store — it is one store *per aggregate*. Claim each aggregate on the store

@@ -33,9 +33,11 @@ public sealed class EventSourcedReadModelRebuildRunner(IServiceScopeFactory scop
     /// <param name="cancellationToken">Cancels the rebuild.</param>
     /// <returns>A task that completes once every stream has been replayed and written.</returns>
     /// <remarks>
-    /// The read model is empty from the moment it is cleared until the rebuild finishes, so run this
-    /// where that is acceptable. Your <c>IReadModelRebuilder</c> for this aggregate has to be
-    /// registered, and it is what decides what the rebuilt model looks like.
+    /// The read model is empty from the moment it is cleared until the rebuild finishes, and a run
+    /// that fails leaves it partial until it is run again. Nothing pauses the aggregate's commands
+    /// and projections meanwhile, so run this only while they are stopped. Your
+    /// <c>IReadModelRebuilder</c> for this aggregate has to be registered, and it is what decides
+    /// what the rebuilt model looks like.
     /// </remarks>
     public async Task RebuildAsync<TAggregate, TKey>(CancellationToken cancellationToken)
         where TAggregate : class, IEventSourcedAggregateRoot<TKey>

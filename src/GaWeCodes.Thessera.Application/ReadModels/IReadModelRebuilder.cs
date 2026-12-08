@@ -28,7 +28,8 @@ public interface IReadModelRebuilder<in TAggregate, TKey>
     /// <returns>A task that completes once the read model is empty.</returns>
     /// <remarks>
     /// Called once, before the first batch. The read model is unusable between this call and the end
-    /// of the rebuild, so run a rebuild where that is acceptable.
+    /// of the rebuild, and stays so if the rebuild fails, until it is run again. Nothing pauses the
+    /// aggregate's commands and projections meanwhile, so rebuild only while they are stopped.
     /// </remarks>
     Task ClearAsync(CancellationToken cancellationToken);
 

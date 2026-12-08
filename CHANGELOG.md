@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   READMEs say so, and the Gdpr package is for every aggregate whose state is personal, not only an
   event-sourced one. See
   [ADR 0040](docs/architecture/0040-a-domain-event-carries-the-personal-data-its-state-needs.md).
+- The read-model rebuild is documented as a maintenance operation: the Marten and EF Core READMEs
+  and the XML documentation of both rebuild runners and `IReadModelRebuilder` say that a failed run
+  leaves the read model partial until it is run again, and that nothing pauses the aggregate's
+  commands and projections, so a rebuild runs only while they are stopped.
 
 ### Fixed
 
