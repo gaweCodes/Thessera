@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-rc.2] - 2026-12-09
+
 ### Added
 
+- The master key that wraps every data-subject key is an `IMasterKey` the host supplies, versioned
+  so it can be rotated without touching a personal field. `DevelopmentMasterKey` holds a configured
+  key in the `Development` environment only; `IDataSubjectKeyRewrapper` moves the stored keys to the
+  master key's latest version; and at start a host refuses a master key that cannot unwrap the
+  stored keys, or that no longer unwraps a version a stored key is wrapped under. See
+  [ADR 0041](docs/architecture/0041-the-master-key-lives-in-a-kms-and-rotates-there.md).
+- The new package `GaWeCodes.Thessera.Gdpr.OpenBao` keeps the master key in OpenBao Transit:
+  OpenBao generates, unwraps and re-wraps every data-subject key over AppRole credentials, and the
+  master key never leaves it. A host whose Transit key is not a derived `aes256-gcm96` key that
+  cannot be exported, backed up in plaintext or deleted does not start. `OpenBaoTransitMasterKey`
+  uses a client of its own, which times out after ten seconds and renews its connections every two
+  minutes, or an injected `HttpClient` and `TimeProvider` for a host that manages its clients
+  through `IHttpClientFactory`. Each token renewal spends one use of the secret id, which stays in
+  process memory until the master key is disposed; disposing it zeroes the credentials.
+- `PersistenceRegistrationContext.RegistersDomainEventPolicies` tells a persistence adapter whether
+  the host registers a domain-event policy, so the adapter provisions its processed-command log
+  only then.
 - The CryptoShredding example optionally wraps the patients' keys through OpenBao instead of the
   built-in development master key: the operator provisions the Transit key and both AppRoles, the
   application receives nothing but the address, the key name and its credentials through
@@ -23,13 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decides gets an identity derived from the event, the policy, the command's type and its ordinal,
   and the store marks it processed in the command's own transaction through the new
   `IProcessedCommandLog`. Marten keeps the marks in a `thessera_processed_commands` table it
-  provisions itself; the Wolverine package purges marks older than the dead-letter expiry plus a
-  day. A skip is logged, recorded as a `thessera.policy_command.skipped` activity event and
-  refreshes its mark, so the retention counts from the last arrival. See
+  provisions only when the host registers a policy; the Wolverine package purges the marks of such
+  a host older than the dead-letter expiry plus a day. A skip is logged, recorded as a
+  `thessera.policy_command.skipped` activity event and refreshes its mark, so the retention counts
+  from the last arrival. See
   [ADR 0044](docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
-- Analyzer rule `THSS0012` warns on a domain-event policy whose constructor takes a dependency:
-  `Decide` has to decide the same commands, in the same order, from the same event on every retry,
-  since a command is recognised as already committed by its position. See
+- Analyzer rule `THSS0012` warns on a domain-event policy whose constructor takes a dependency other
+  than a logger: `Decide` has to decide the same commands, in the same order, from the same event on
+  every retry, since a command is recognised as already committed by its position. See
   [ADR 0044](docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
 - A host that registers a domain-event policy refuses to start while a unit of work has no
   `IProcessedCommandLog` registered under the same key, so a consumer's own store cannot run
@@ -37,6 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `UseGdpr` and `UseGdprReadOnly` take a factory for the `IMasterKey` instead of the
+  master key as a string. In development, pass
+  `services => new DevelopmentMasterKey(key, services.GetRequiredService<IHostEnvironment>())`;
+  everywhere else an `OpenBaoTransitMasterKey` or an `IMasterKey` of your own.
+  `DevelopmentMasterKey` refuses to be created outside the `Development` environment.
+- **Breaking:** the key store keeps a wrapped key as text, together with the version of the master
+  key it was wrapped under. A host whose key table still has the earlier layout does not start;
+  recreate the `thessera_keys` schema, because keys wrapped in the earlier format cannot be read,
+  and neither can the personal data encrypted under them.
 - **Breaking:** an EF Core host that registers a domain-event policy refuses to start until its
   write context maps the processed-command table with `modelBuilder.MapThesseraProcessedCommands()`
   and a migration creates it.
@@ -50,9 +79,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the XML documentation of both rebuild runners and `IReadModelRebuilder` say that a failed run
   leaves the read model partial until it is run again, and that nothing pauses the aggregate's
   commands and projections, so a rebuild runs only while they are stopped.
-- The OpenBao package's README documents that each token renewal spends one use of the secret id,
-  that the secret id stays in process memory for those logins until the master key is disposed, and
-  that every call to OpenBao times out after a fixed ten seconds.
+- No exception message of the Gdpr packages names a data subject any longer: a subject's id is
+  pseudonymous, which still makes it personal data, and a message ends up in logs and traces that no
+  erasure reaches.
 - How the stored form of an encrypted field changes is documented: old forms are read forever, a
   new form is read one release before it is written, and every service that reads a form is updated
   before any service writes it. A data subject's key keeps one version for life; the master key is
@@ -69,8 +98,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   leaves the event-sourced aggregate unchanged: the history is replayed into a local state that
   replaces the aggregate's only once every event has been applied, and the instance counts as
   loaded only then, so it can be loaded again.
-- Disposing `OpenBaoTransitMasterKey` now zeroes the AppRole credentials it held in memory for its
-  logins.
 - Reading a damaged encrypted field now always throws a `JsonException` naming the property that is
   missing or malformed, instead of an `InvalidOperationException`, a `KeyNotFoundException`, a
   `FormatException` or, for a truncated nonce or tag, a `CryptographicException`. A field in a form
@@ -509,7 +536,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.1...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.2...main
+[2.0.0-rc.2]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...v2.0.0-rc.1
 [1.0.0]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.2...v1.0.0-rc.3
