@@ -138,6 +138,21 @@ public sealed class PolicyCommandDeduplicationTests(PostgreSqlFixture fixture)
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task AHostWithoutAPolicy_DeclaresNoProcessedCommandTable()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync(new HandlerCalls(), registerPolicy: false);
+        var store = (DocumentStore)host.Services.GetRequiredService<IDocumentStore>();
+
+        Assert.DoesNotContain(
+            store.Options.Storage.ExtendedSchemaObjects,
+            static schemaObject => schemaObject.Identifier.Name == "thessera_processed_commands");
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
     private static async Task WithLogAsync(IHost host, Func<IProcessedCommandLog, IServiceProvider, Task> action)
     {
         using var scope = host.Services.CreateScope();
@@ -160,7 +175,7 @@ public sealed class PolicyCommandDeduplicationTests(PostgreSqlFixture fixture)
         return await repository.GetByIdAsync(new CounterId(id), TestContext.Current.CancellationToken) is not null;
     }
 
-    private async Task<IHost> StartHostAsync(HandlerCalls calls, IClock? clock = null) =>
+    private async Task<IHost> StartHostAsync(HandlerCalls calls, IClock? clock = null, bool registerPolicy = true) =>
         await Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
@@ -178,7 +193,11 @@ public sealed class PolicyCommandDeduplicationTests(PostgreSqlFixture fixture)
                 });
                 services.AddSingleton(calls);
                 services.AddScoped<ICommandHandler<OpenCounter>, OpenCounterHandler>();
-                services.AddScoped<IDomainEventPolicy<CountersRequested>, OpenRequestedCountersPolicy>();
+
+                if (registerPolicy)
+                {
+                    services.AddScoped<IDomainEventPolicy<CountersRequested>, OpenRequestedCountersPolicy>();
+                }
             })
             .UseWolverine(options =>
             {

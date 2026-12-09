@@ -1,4 +1,5 @@
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
+using GaWeCodes.Thessera.Core.DependencyInjection.Registration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GaWeCodes.Thessera.Core.Persistence;
@@ -53,6 +54,15 @@ public sealed class PersistenceRegistrationContext(
     /// calls happened to be written in.
     /// </value>
     public bool ProvisionsInfrastructure => provisionsInfrastructure();
+
+    /// <summary>
+    /// Gets a value indicating whether the host registers a domain-event policy, and so needs this
+    /// store to remember the policy commands it has processed.
+    /// </summary>
+    /// <value>
+    /// Read at the moment you ask, so a policy registered after the store was selected counts too.
+    /// </value>
+    public bool RegistersDomainEventPolicies => DomainEventPolicyRegistrations.AnyIn(services);
 
     /// <summary>
     /// Announces the runtime this store needs, and returns it so the store can configure it.

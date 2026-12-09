@@ -1,11 +1,11 @@
-using GaWeCodes.Thessera.Application.DomainEvents;
+using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Core.Startup;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GaWeCodes.Thessera.Persistence.EfCore.StateStored;
 
-internal sealed class ProcessedCommandMappingCheck<TContext>(IServiceCollection services, IServiceProvider serviceProvider)
+internal sealed class ProcessedCommandMappingCheck<TContext>(PersistenceRegistrationContext registration, IServiceProvider serviceProvider)
     : SynchronousStartupCheck
     where TContext : DbContext
 {
@@ -13,8 +13,7 @@ internal sealed class ProcessedCommandMappingCheck<TContext>(IServiceCollection 
 
     protected override void Run()
     {
-        if (!services.Any(static descriptor => descriptor.ServiceType.IsGenericType
-                && descriptor.ServiceType.GetGenericTypeDefinition() == typeof(IDomainEventPolicy<>)))
+        if (!registration.RegistersDomainEventPolicies)
         {
             return;
         }

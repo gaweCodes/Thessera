@@ -1,5 +1,5 @@
-using GaWeCodes.Thessera.Application.DomainEvents;
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Core.DependencyInjection.Registration;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Core.Startup;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +12,7 @@ internal sealed class ProcessedCommandLogPresenceCheck(IServiceCollection servic
 
     protected override void Run()
     {
-        if (!services.Any(static descriptor => IsPolicyContract(descriptor.ServiceType)))
+        if (!DomainEventPolicyRegistrations.AnyIn(services))
         {
             return;
         }
@@ -42,9 +42,6 @@ internal sealed class ProcessedCommandLogPresenceCheck(IServiceCollection servic
             "Register an IProcessedCommandLog under the same key as the unit of work; the EF Core and Marten " +
             "stores register one themselves.");
     }
-
-    private static bool IsPolicyContract(Type serviceType) =>
-        serviceType.IsGenericType && serviceType.GetGenericTypeDefinition() == typeof(IDomainEventPolicy<>);
 
     private static Type? ImplementationTypeOf(ServiceDescriptor descriptor) =>
         descriptor.IsKeyedService

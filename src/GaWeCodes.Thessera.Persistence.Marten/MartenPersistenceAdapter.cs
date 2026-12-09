@@ -57,8 +57,11 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
                 storeOptions.Events.MapEventType(domainEventType, eventName);
             }
 
-            storeOptions.Storage.ExtendedSchemaObjects.Add(
-                MartenProcessedCommandLog.CreateTable(storeOptions.DatabaseSchemaName));
+            if (context.RegistersDomainEventPolicies)
+            {
+                storeOptions.Storage.ExtendedSchemaObjects.Add(
+                    MartenProcessedCommandLog.CreateTable(storeOptions.DatabaseSchemaName));
+            }
 
             return storeOptions;
         }).UseLightweightSessions()
@@ -106,9 +109,7 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
 
         context.UseWolverineRuntime().TryClaimMainMessageStore();
         DeadLetterHealthCheckRegistration.Register(services);
-        ProcessedCommandRetentionRegistration.Register(
-            services,
-            context.ClaimedAggregates.Count == 0 ? null : context.StoreId);
+        ProcessedCommandRetentionRegistration.Register(context);
     }
 
     private static bool IsEventSourced(Type aggregateType, Type keyType) =>

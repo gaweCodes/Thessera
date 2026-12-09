@@ -140,10 +140,10 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IStartupCheck, AggregateStateModelCheck<TContext>>());
         services.AddSingleton<IStartupCheck>(new WriteDbContextLifetimeCheck<TContext>(services));
-        services.AddSingleton<IStartupCheck>(provider => new ProcessedCommandMappingCheck<TContext>(services, provider));
+        services.AddSingleton<IStartupCheck>(provider => new ProcessedCommandMappingCheck<TContext>(context, provider));
         var runtime = context.UseWolverineRuntime();
         runtime.AddOutboxDurability(new EfCoreOutboxDurability(driver, connectionString, runtime, typeof(TContext)));
         DeadLetterHealthCheckRegistration.Register(services);
-        ProcessedCommandRetentionRegistration.Register(services, context.ClaimedAggregates.Count == 0 ? null : context.StoreId);
+        ProcessedCommandRetentionRegistration.Register(context);
     }
 }

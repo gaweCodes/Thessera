@@ -4,3 +4,4 @@ GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.ContainsAsync(System.Gu
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.PurgeAsync(System.DateTimeOffset processedBefore, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.Record(System.Guid commandId, System.DateTimeOffset processedAt) -> void
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.RefreshAsync(System.Guid commandId, System.DateTimeOffset processedAt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Core.Persistence.PersistenceRegistrationContext.RegistersDomainEventPolicies.get -> bool

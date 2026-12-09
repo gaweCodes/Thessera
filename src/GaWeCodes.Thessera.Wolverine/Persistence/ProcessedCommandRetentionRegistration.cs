@@ -1,6 +1,7 @@
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Wolverine.Runtime;
@@ -14,54 +15,47 @@ namespace GaWeCodes.Thessera.Wolverine.Persistence;
 public static class ProcessedCommandRetentionRegistration
 {
     /// <summary>
-    /// Adds a store's <see cref="IProcessedCommandLog"/> to the purge.
+    /// Adds the <see cref="IProcessedCommandLog"/> of the store being registered to the purge, as long
+    /// as the host registers a domain-event policy.
     /// </summary>
-    /// <param name="services">The service collection being built.</param>
-    /// <param name="storeKey">
-    /// The service key the store registered its log under, or <see langword="null"/> if it is unkeyed.
-    /// </param>
+    /// <param name="context">The registration of the store, whose log is keyed by its store id unless it is the main store.</param>
     /// <remarks>
     /// A mark is kept as long as Wolverine keeps dead letters, plus a day for the retries before one
     /// is dead-lettered. With dead-letter expiry turned off, marks are kept for good.
     /// </remarks>
-    public static void Register(IServiceCollection services, string? storeKey)
+    public static void Register(PersistenceRegistrationContext context)
     {
-        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(context);
 
-        if (services.FirstOrDefault(descriptor => descriptor.ServiceType == typeof(ProcessedCommandStores))
-                ?.ImplementationInstance is not ProcessedCommandStores stores)
-        {
-            stores = new ProcessedCommandStores();
-            services.AddSingleton(stores);
-            services.AddHostedService(provider => new ProcessedCommandPurger(
+        context.Services.AddSingleton(new ProcessedCommandStore(context));
+        context.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ProcessedCommandPurger>(
+            static provider => new ProcessedCommandPurger(
                 provider,
-                stores,
+                provider.GetServices<ProcessedCommandStore>(),
                 provider.GetRequiredService<IClock>(),
-                provider.GetRequiredService<ILogger<ProcessedCommandPurger>>()));
-        }
-
-        stores.Add(storeKey);
+                provider.GetRequiredService<ILogger<ProcessedCommandPurger>>())));
     }
 }
 
-internal sealed class ProcessedCommandStores
+internal sealed class ProcessedCommandStore(PersistenceRegistrationContext context)
 {
-    private readonly HashSet<string?> _keys = [];
+    public string? Key => context.ClaimedAggregates.Count == 0 ? null : context.StoreId;
 
-    public IReadOnlyCollection<string?> Keys => _keys;
-
-    public void Add(string? storeKey) => _keys.Add(storeKey);
+    public bool KeepsMarks => context.RegistersDomainEventPolicies;
 }
 
 internal sealed partial class ProcessedCommandPurger(
     IServiceProvider serviceProvider,
-    ProcessedCommandStores stores,
+    IEnumerable<ProcessedCommandStore> stores,
     IClock clock,
     ILogger<ProcessedCommandPurger> logger) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
     public static readonly TimeSpan RetryAllowance = TimeSpan.FromDays(1);
+
+    private readonly IReadOnlyCollection<string?> _storeKeys =
+        [.. stores.Where(static store => store.KeepsMarks).Select(static store => store.Key).Distinct()];
 
     public async Task PurgeOnceAsync(CancellationToken cancellationToken)
     {
@@ -74,7 +68,7 @@ internal sealed partial class ProcessedCommandPurger(
 
         var processedBefore = clock.Now - durability.DeadLetterQueueExpiration - RetryAllowance;
 
-        foreach (var storeKey in stores.Keys)
+        foreach (var storeKey in _storeKeys)
         {
             var scope = serviceProvider.CreateAsyncScope();
             await using (scope.ConfigureAwait(false))
@@ -93,7 +87,7 @@ internal sealed partial class ProcessedCommandPurger(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!await WaitForStartedHostAsync(stoppingToken).ConfigureAwait(false))
+        if (_storeKeys.Count == 0 || !await WaitForStartedHostAsync(stoppingToken).ConfigureAwait(false))
         {
             return;
         }

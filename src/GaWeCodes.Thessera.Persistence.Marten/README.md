@@ -105,9 +105,11 @@ aggregate before the removal and appends afterwards fails with a concurrency con
 ### 3. Create the schema
 
 Say `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` in a migration job — that
-applies all configured Marten changes to the database at startup, the `thessera_processed_commands`
-table included, in which the store marks the commands a domain-event policy sent
-([ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md)).
+applies all configured Marten changes to the database at startup. When the host registers a
+domain-event policy, that includes the `thessera_processed_commands` table, in which the store marks
+the commands a policy sent
+([ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md));
+a host without one gets no such table.
 Services stay on the default `Never`, so a running service never alters schema.
 
 ### 4. Rebuild a read model when a projection changes
