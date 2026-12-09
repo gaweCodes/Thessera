@@ -21,3 +21,4 @@ GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.SecretId.get -> string!
 GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.SecretId.init -> void
 GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.TransitMount.get -> string!
 GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions.TransitMount.init -> void
+GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitMasterKey.OpenBaoTransitMasterKey(GaWeCodes.Thessera.Gdpr.OpenBao.OpenBaoTransitOptions! options, System.Net.Http.HttpClient! httpClient, System.TimeProvider! timeProvider) -> void

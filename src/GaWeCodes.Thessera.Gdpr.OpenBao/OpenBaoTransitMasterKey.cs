@@ -17,59 +17,56 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
     private const string CiphertextPrefix = "vault:v";
     private const int DataSubjectKeySize = 32;
 
+    private readonly Connection _connection;
+    private readonly SocketsHttpHandler? _ownHandler;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _login = new(1, 1);
-    private readonly TimeProvider _time = TimeProvider.System;
-    private readonly byte[] _credentials;
-    private readonly string _loginPath;
-    private readonly string _dataKeyPath;
-    private readonly string _decryptPath;
-    private readonly string _rewrapPath;
-    private readonly string _keyPath;
+    private readonly TimeProvider _time;
     private Session? _session;
 
     /// <summary>
-    /// Creates the master key. Nothing is sent to OpenBao until it is first used.
+    /// Creates the master key with its own HTTP client, whose requests time out after ten seconds. Nothing is sent
+    /// to OpenBao until it is first used.
     /// </summary>
     /// <param name="options">Where the key lives and how to log in.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">An option is empty, or the address is not HTTPS and not on a loopback address.</exception>
     public OpenBaoTransitMasterKey(OpenBaoTransitOptions options)
+        : this(Connection.Of(options), httpClient: null, TimeProvider.System)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(options.Address, nameof(options));
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.KeyName, nameof(options));
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.RoleId, nameof(options));
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.SecretId, nameof(options));
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.TransitMount, nameof(options));
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.AppRoleMount, nameof(options));
+    }
 
-        var address = options.Address;
+    /// <summary>
+    /// Creates the master key on an HTTP client the caller owns, so its handler, timeout and lifetime are the
+    /// caller's to configure. The client is not disposed with the master key.
+    /// </summary>
+    /// <param name="options">Where the key lives and how to log in.</param>
+    /// <param name="httpClient">The client every request to OpenBao is sent with.</param>
+    /// <param name="timeProvider">The clock the login session is renewed by.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An option is empty, or the address is not HTTPS and not on a loopback address.</exception>
+    public OpenBaoTransitMasterKey(OpenBaoTransitOptions options, HttpClient httpClient, TimeProvider timeProvider)
+        : this(
+            Connection.Of(options),
+            httpClient ?? throw new ArgumentNullException(nameof(httpClient)),
+            timeProvider ?? throw new ArgumentNullException(nameof(timeProvider)))
+    {
+    }
 
-        if (!address.IsAbsoluteUri
-            || !(address.Scheme == Uri.UriSchemeHttps || (address.Scheme == Uri.UriSchemeHttp && address.IsLoopback)))
+    private OpenBaoTransitMasterKey(Connection connection, HttpClient? httpClient, TimeProvider timeProvider)
+    {
+        _connection = connection;
+        _time = timeProvider;
+
+        if (httpClient is null)
         {
-            throw new ArgumentException(
-                $"The OpenBao address '{address}' is neither HTTPS nor on a loopback address. Data-subject keys " +
-                "travel over this connection in plaintext, so it has to be encrypted.",
-                nameof(options));
+            _ownHandler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) };
+            _http = new HttpClient(_ownHandler) { Timeout = TimeSpan.FromSeconds(10) };
         }
-
-        _credentials = Body(("role_id", options.RoleId), ("secret_id", options.SecretId));
-
-        var transit = Path(options.TransitMount);
-        var key = Uri.EscapeDataString(options.KeyName);
-        _loginPath = $"auth/{Path(options.AppRoleMount)}/login";
-        _dataKeyPath = $"{transit}/datakey/plaintext/{key}";
-        _decryptPath = $"{transit}/decrypt/{key}";
-        _rewrapPath = $"{transit}/rewrap/{key}";
-        _keyPath = $"{transit}/keys/{key}";
-
-        _http = new HttpClient
+        else
         {
-            BaseAddress = new Uri(address.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/v1/"),
-            Timeout = TimeSpan.FromSeconds(10),
-        };
+            _http = httpClient;
+        }
     }
 
     private enum Failure
@@ -88,7 +85,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
             throw new ArgumentException($"A data-subject key has {DataSubjectKeySize} bytes.", nameof(key));
         }
 
-        using var response = Send(_dataKeyPath, Body(("context", Context(subjectId))), Failure.Fault);
+        using var response = Send(_connection.DataKey, Body(("context", Context(subjectId))), Failure.Fault);
         var data = Data(response);
         var ciphertext = RequiredString(data, "ciphertext");
 
@@ -106,10 +103,10 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(subjectId);
         ArgumentNullException.ThrowIfNull(wrapped);
-        EnsureConsistent(subjectId, wrapped);
+        EnsureConsistent(wrapped);
 
-        using var response = Send(_decryptPath, Unwrapping(subjectId, wrapped), Failure.Cryptographic);
-        return Plaintext(subjectId, response);
+        using var response = Send(_connection.Decrypt, Unwrapping(subjectId, wrapped), Failure.Cryptographic);
+        return Plaintext(response);
     }
 
     /// <inheritdoc/>
@@ -117,11 +114,11 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(subjectId);
         ArgumentNullException.ThrowIfNull(wrapped);
-        EnsureConsistent(subjectId, wrapped);
+        EnsureConsistent(wrapped);
 
-        using var response = await SendAsync(_decryptPath, Unwrapping(subjectId, wrapped), Failure.Cryptographic, cancellationToken)
+        using var response = await SendAsync(_connection.Decrypt, Unwrapping(subjectId, wrapped), Failure.Cryptographic, cancellationToken)
             .ConfigureAwait(false);
-        return Plaintext(subjectId, response);
+        return Plaintext(response);
     }
 
     /// <inheritdoc/>
@@ -132,9 +129,9 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(subjectId);
         ArgumentNullException.ThrowIfNull(wrapped);
-        EnsureConsistent(subjectId, wrapped);
+        EnsureConsistent(wrapped);
 
-        using var response = await SendAsync(_rewrapPath, Unwrapping(subjectId, wrapped), Failure.Cryptographic, cancellationToken)
+        using var response = await SendAsync(_connection.Rewrap, Unwrapping(subjectId, wrapped), Failure.Cryptographic, cancellationToken)
             .ConfigureAwait(false);
         var ciphertext = RequiredString(Data(response), "ciphertext");
 
@@ -147,7 +144,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
     /// </exception>
     public async Task<MasterKeyVersions> GetVersionsAsync(CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(_keyPath, body: null, Failure.Fault, cancellationToken).ConfigureAwait(false);
+        using var response = await SendAsync(_connection.Key, body: null, Failure.Fault, cancellationToken).ConfigureAwait(false);
         var data = Data(response);
         var violations = new List<string>();
 
@@ -169,9 +166,14 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        CryptographicOperations.ZeroMemory(_credentials);
-        _http.Dispose();
+        CryptographicOperations.ZeroMemory(_connection.Credentials);
         _login.Dispose();
+
+        if (_ownHandler is not null)
+        {
+            _http.Dispose();
+            _ownHandler.Dispose();
+        }
     }
 
     private static string Path(string mount) =>
@@ -216,24 +218,24 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
                 : throw new CryptographicException("The wrapped data-subject key is not an OpenBao Transit ciphertext.");
     }
 
-    private static void EnsureConsistent(string subjectId, WrappedDataSubjectKey wrapped)
+    private static void EnsureConsistent(WrappedDataSubjectKey wrapped)
     {
         if (VersionOf(wrapped.Ciphertext) != wrapped.MasterKeyVersion)
         {
             throw new CryptographicException(
-                $"The stored key of the data subject '{subjectId}' claims master key version {wrapped.MasterKeyVersion}, " +
+                $"The stored key of the data subject claims master key version {wrapped.MasterKeyVersion}, " +
                 "but its ciphertext was wrapped under another one.");
         }
     }
 
-    private static byte[] Plaintext(string subjectId, JsonDocument response)
+    private static byte[] Plaintext(JsonDocument response)
     {
         var key = Convert.FromBase64String(RequiredString(Data(response), "plaintext"));
 
         if (key.Length != DataSubjectKeySize)
         {
             CryptographicOperations.ZeroMemory(key);
-            throw new CryptographicException($"The stored key of the data subject '{subjectId}' is not a data-subject key.");
+            throw new CryptographicException("The stored key of the data subject is not a data-subject key.");
         }
 
         return key;
@@ -271,9 +273,9 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
         }
     }
 
-    private static HttpRequestMessage Request(string path, byte[]? body, string? token)
+    private static HttpRequestMessage Request(Uri endpoint, byte[]? body, string? token)
     {
-        var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, path);
+        var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, endpoint);
 
         if (token is not null)
         {
@@ -321,7 +323,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
             ? string.Join("; ", errors.EnumerateArray().Select(static error => error.ToString()))
             : "no error given";
 
-    private static Exception Refusal(HttpStatusCode status, JsonDocument? document, string path, Failure failure)
+    private static Exception Refusal(HttpStatusCode status, JsonDocument? document, Uri endpoint, Failure failure)
     {
         using (document)
         {
@@ -331,7 +333,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
                 ? new CryptographicException(
                     $"OpenBao refused to unwrap a data-subject key: {errors}. It belongs to another data subject, was " +
                     "wrapped under another master key, or its master key version is no longer decryptable.")
-                : new InvalidOperationException($"OpenBao answered {(int)status} ({status}) to '{path}': {errors}");
+                : new InvalidOperationException($"OpenBao answered {(int)status} ({status}) to '{endpoint.AbsolutePath}': {errors}");
         }
     }
 
@@ -374,13 +376,13 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
         }
     }
 
-    private JsonDocument Send(string path, byte[]? body, Failure failure)
+    private JsonDocument Send(Uri endpoint, byte[]? body, Failure failure)
     {
         for (var attempt = 0; ; attempt++)
         {
             var session = LogIn();
 
-            using var request = Request(path, body, session.Token);
+            using var request = Request(endpoint, body, session.Token);
             using var response = _http.Send(request);
             using var stream = response.Content.ReadAsStream();
 
@@ -395,17 +397,17 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
                 continue;
             }
 
-            throw Refusal(response.StatusCode, TryParse(stream), path, failure);
+            throw Refusal(response.StatusCode, TryParse(stream), endpoint, failure);
         }
     }
 
-    private async Task<JsonDocument> SendAsync(string path, byte[]? body, Failure failure, CancellationToken cancellationToken)
+    private async Task<JsonDocument> SendAsync(Uri endpoint, byte[]? body, Failure failure, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             var session = await LogInAsync(cancellationToken).ConfigureAwait(false);
 
-            using var request = Request(path, body, session.Token);
+            using var request = Request(endpoint, body, session.Token);
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 
@@ -422,7 +424,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
                     continue;
                 }
 
-                throw Refusal(response.StatusCode, await TryParseAsync(stream, cancellationToken).ConfigureAwait(false), path, failure);
+                throw Refusal(response.StatusCode, await TryParseAsync(stream, cancellationToken).ConfigureAwait(false), endpoint, failure);
             }
         }
     }
@@ -443,7 +445,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
                 return renewed;
             }
 
-            using var request = Request(_loginPath, _credentials, token: null);
+            using var request = Request(_connection.Login, _connection.Credentials, token: null);
             using var response = _http.Send(request);
             using var stream = response.Content.ReadAsStream();
 
@@ -473,7 +475,7 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
                 return renewed;
             }
 
-            using var request = Request(_loginPath, _credentials, token: null);
+            using var request = Request(_connection.Login, _connection.Credentials, token: null);
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 
@@ -487,6 +489,43 @@ public sealed class OpenBaoTransitMasterKey : IMasterKey, IDisposable
         finally
         {
             _login.Release();
+        }
+    }
+
+    private sealed record Connection(Uri Login, Uri DataKey, Uri Decrypt, Uri Rewrap, Uri Key, byte[] Credentials)
+    {
+        public static Connection Of(OpenBaoTransitOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            ArgumentNullException.ThrowIfNull(options.Address, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.KeyName, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.RoleId, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.SecretId, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.TransitMount, nameof(options));
+            ArgumentException.ThrowIfNullOrWhiteSpace(options.AppRoleMount, nameof(options));
+
+            var address = options.Address;
+
+            if (!address.IsAbsoluteUri
+                || !(address.Scheme == Uri.UriSchemeHttps || (address.Scheme == Uri.UriSchemeHttp && address.IsLoopback)))
+            {
+                throw new ArgumentException(
+                    $"The OpenBao address '{address}' is neither HTTPS nor on a loopback address. Data-subject keys " +
+                    "travel over this connection in plaintext, so it has to be encrypted.",
+                    nameof(options));
+            }
+
+            var root = new Uri(address.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/v1/");
+            var transit = Path(options.TransitMount);
+            var key = Uri.EscapeDataString(options.KeyName);
+
+            return new Connection(
+                new Uri(root, $"auth/{Path(options.AppRoleMount)}/login"),
+                new Uri(root, $"{transit}/datakey/plaintext/{key}"),
+                new Uri(root, $"{transit}/decrypt/{key}"),
+                new Uri(root, $"{transit}/rewrap/{key}"),
+                new Uri(root, $"{transit}/keys/{key}"),
+                Body(("role_id", options.RoleId), ("secret_id", options.SecretId)));
         }
     }
 

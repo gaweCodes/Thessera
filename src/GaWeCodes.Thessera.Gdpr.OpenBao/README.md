@@ -111,6 +111,25 @@ A receiving service passes its own role to `UseGdprReadOnly` the same way. `Tran
 The [CryptoShredding example](../../Examples/Erasure/CryptoShredding/README.md) runs this wiring end
 to end, both roles included, against an OpenBao you provision exactly as above.
 
+The master key sends with an `HttpClient` of its own: ten-second timeout, connections recycled
+every two minutes so a changed DNS entry for OpenBao is picked up — the long-lived client Microsoft
+recommends in its HttpClient guidelines for .NET. A host that wants its own handler, timeout or
+resilience passes a client and a clock instead; it keeps owning the client, which the master key
+does not dispose:
+
+```csharp
+builder.Services.AddHttpClient("openbao");
+
+options.UseGdpr(
+    keyStoreConnectionString,
+    services => new OpenBaoTransitMasterKey(
+        openBao,
+        services.GetRequiredService<IHttpClientFactory>().CreateClient("openbao"),
+        services.GetRequiredService<TimeProvider>()),
+    tombstoneRetention: TimeSpan.FromDays(90),
+    subjectId => new ErasePatient(new PatientId(Guid.Parse(subjectId))));
+```
+
 The address has to be HTTPS: every data-subject key travels over this connection in plaintext.
 Plain HTTP is accepted only on a loopback address. If OpenBao's certificate is issued by a CA of
 your own, add that CA to the trust store of the machine or container the service runs in; the
@@ -184,8 +203,8 @@ start and says how many keys are behind; lower it again, re-wrap, and raise it t
 - **AppRole is the only way to log in.** Other auth methods would need an `IMasterKey` of your own.
   The secret id stays in the process memory for those logins as long as the master key lives; it is
   zeroed when the key is disposed.
-- **Every call to OpenBao times out after ten seconds.** The timeout is fixed; an OpenBao that
-  answers slower fails the call.
+- **Every call to OpenBao times out after ten seconds** on the master key's own client. A host that
+  needs another timeout, or its own handler, passes an `HttpClient` of its own — see above.
 - **One key name per service.** A service whose subjects live under several master keys is not
   supported.
 - **`net10.0` only**, and **not trim-safe or AOT-safe**.

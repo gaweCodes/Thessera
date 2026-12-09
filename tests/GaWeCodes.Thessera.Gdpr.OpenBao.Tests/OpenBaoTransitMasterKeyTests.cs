@@ -1,6 +1,9 @@
+using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using GaWeCodes.Thessera.Gdpr;
 using GaWeCodes.Thessera.Gdpr.OpenBao;
+using Microsoft.Extensions.Time.Testing;
 
 namespace GaWeCodes.Thessera.Tests;
 
@@ -129,6 +132,29 @@ public sealed class OpenBaoTransitMasterKeyTests(OpenBaoFixture openBao)
             () => masterKey.Unwrap("subject", new WrappedDataSubjectKey("not-a-transit-ciphertext", 1)));
     }
 
+    [Fact]
+    public async Task AnInjectedClientAndClock_CarryTheRequests_RenewTheLogin_AndOutliveTheMasterKey()
+    {
+        var time = new FakeTimeProvider();
+        using var openBao = new ScriptedOpenBao();
+        using var client = new HttpClient(openBao);
+        var wrapped = new WrappedDataSubjectKey("vault:v1:AAAA", 1);
+
+        using (var masterKey = new OpenBaoTransitMasterKey(Options(new Uri("https://openbao.example:8200")), client, time))
+        {
+            await masterKey.UnwrapAsync("subject", wrapped, TestContext.Current.CancellationToken);
+            await masterKey.UnwrapAsync("subject", wrapped, TestContext.Current.CancellationToken);
+            time.Advance(TimeSpan.FromMinutes(41));
+            await masterKey.UnwrapAsync("subject", wrapped, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(
+            ["/v1/auth/approle/login", "/v1/transit/decrypt/key", "/v1/transit/decrypt/key", "/v1/auth/approle/login", "/v1/transit/decrypt/key"],
+            openBao.Paths);
+        using var afterDispose = await client.GetAsync(new Uri("https://openbao.example:8200/v1/sys/health"), TestContext.Current.CancellationToken);
+        Assert.True(afterDispose.IsSuccessStatusCode);
+    }
+
     private static OpenBaoTransitOptions Options(Uri address) =>
         new() { Address = address, KeyName = "key", RoleId = "role", SecretId = "secret" };
 
@@ -137,5 +163,25 @@ public sealed class OpenBaoTransitMasterKeyTests(OpenBaoFixture openBao)
         var name = TransitKeys.NewName();
         await TransitKeys.CreateAsync(openBao, name);
         return new OpenBaoTransitMasterKey(await TransitKeys.OwnerAsync(openBao, name));
+    }
+
+    private sealed class ScriptedOpenBao : HttpMessageHandler
+    {
+        public List<string> Paths { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Paths.Add(path);
+
+            var body = path.EndsWith("/login", StringComparison.Ordinal)
+                ? """{"auth":{"client_token":"token","lease_duration":3600}}"""
+                : $$$"""{"data":{"plaintext":"{{{Convert.ToBase64String(new byte[32])}}}"}}""";
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
     }
 }
