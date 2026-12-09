@@ -7,7 +7,7 @@ namespace GaWeCodes.Thessera.Persistence.Marten;
 
 internal sealed class MartenProcessedCommandLog(IDocumentSession session) : IProcessedCommandLog
 {
-    public const string TableName = "thessera_processed_commands";
+    public const string TableName = "thessera_marten_processed_commands";
 
     private string QualifiedTableName => $"{session.DocumentStore.Options.DatabaseSchemaName}.{TableName}";
 

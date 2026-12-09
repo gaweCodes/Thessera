@@ -37,4 +37,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\ContainerCollections.cs" Link="ContainerCollections.cs" />
+  </ItemGroup>
+
 </Project>

@@ -1,6 +1,7 @@
 # 0044 — A retried policy skips the commands that already committed
 
-- **Status:** Accepted
+- **Status:** Superseded by [0045](0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md)
+  for the name of Marten's processed-command table; unchanged otherwise.
 - **Date:** 2026-12-08
 
 ## Context

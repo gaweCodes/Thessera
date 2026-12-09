@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Marten keeps the commands a domain-event policy sent in
+  `thessera_marten_processed_commands` instead of `thessera_processed_commands`, in every host. A
+  host that selects both stores on one database, with a policy registered, no longer has EF Core
+  and Marten claim the same table: Marten renamed the primary key of the table EF Core's migration
+  had created, and EF Core's `CREATE TABLE` failed when Marten had provisioned first. The EF Core
+  table keeps its name. On the first start after the upgrade a Marten host provisions the new table
+  and no longer reads the old one, so a policy message retried across that deploy may run a
+  Marten-routed command that already committed a second time; a Marten-only host may then drop
+  `thessera_processed_commands`. A host that already ran both stores on one database restores the
+  primary key EF Core's migrations expect with
+  `alter table public.thessera_processed_commands rename constraint pkey_thessera_processed_commands_command_id to "PK_thessera_processed_commands";`
+  if Marten renamed it. See
+  [ADR 0045](docs/architecture/0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md).
+
+### Fixed
+
+- The EF Core and EF Core PostgreSQL READMEs show the
+  `using GaWeCodes.Thessera.Persistence.EfCore.StateStored;` that `MapThesseraProcessedCommands()`
+  needs.
+
 ## [2.0.0-rc.2] - 2026-12-09
 
 ### Added

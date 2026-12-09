@@ -110,11 +110,16 @@ A host with a domain-event policy also maps the table in which the store marks t
 sent, so a retry skips those that already committed, and creates it in its own migration:
 
 ```csharp
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored;
+
 modelBuilder.MapThesseraProcessedCommands();
 ```
 
 The table is `thessera_processed_commands`, in the schema passed or the model's default. See
 [ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
+A Marten store on the same host keeps its marks in a table of its own, so both stores may share one
+database and its schema may be created before or after this one's migrations — see
+[ADR 0045](../../docs/architecture/0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md).
 
 At startup the model is checked: every aggregate state has to be mapped and bound to itself, its
 `Version` has to be the concurrency token, the write `DbContext` has to be scoped, and, when the host

@@ -106,9 +106,10 @@ aggregate before the removal and appends afterwards fails with a concurrency con
 
 Say `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` in a migration job — that
 applies all configured Marten changes to the database at startup. When the host registers a
-domain-event policy, that includes the `thessera_processed_commands` table, in which the store marks
-the commands a policy sent
-([ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md));
+domain-event policy, that includes the `thessera_marten_processed_commands` table, in which the
+store marks the commands a policy sent
+([ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md),
+[ADR 0045](../../docs/architecture/0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md));
 a host without one gets no such table.
 Services stay on the default `Never`, so a running service never alters schema.
 
@@ -187,6 +188,12 @@ that Main store; it has no ancillary mode. So whenever this store shares a host 
 the EF Core store is always the one that becomes Wolverine's Ancillary message store, regardless of
 which one is *this family's* main aggregate store above. See
 [ADR 0017](../../docs/architecture/0017-wolverine-main-ancillary-message-store.md).
+
+Both stores may share one database. Each keeps the commands a policy sent in a table of its own —
+this store in `thessera_marten_processed_commands`, the EF Core store in the
+`thessera_processed_commands` its write context maps — so a migration job may run the EF Core
+migrations and `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` in either order. See
+[ADR 0045](../../docs/architecture/0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md).
 
 ## What it checks at startup
 

@@ -220,6 +220,9 @@ What the picture is trying to make obvious:
 - [0044 — A retried policy skips the commands that already committed](0044-a-retried-policy-skips-the-commands-that-already-committed.md).
   How each command a policy decides gets a stable identity, why its mark commits with the command's
   own transaction, how long marks are kept, and why EF Core maps the table into the consumer's model.
+- [0045 — Each store keeps its processed commands in a table of its own](0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md).
+  Why Marten's processed-command table is renamed in every host, so that a host running both stores
+  on one database gets a schema EF Core's migrations and Marten's provisioning both accept.
 
 ### How the repository is kept honest
 

@@ -100,7 +100,7 @@ public sealed class PolicyCommandDeduplicationTests(PostgreSqlFixture fixture)
         {
             using var scope = host.Services.CreateScope();
             var marks = await scope.ServiceProvider.GetRequiredService<IDocumentSession>().AdvancedSql.QueryAsync<long>(
-                "select count(*) from public.thessera_processed_commands",
+                "select count(*) from public.thessera_marten_processed_commands",
                 TestContext.Current.CancellationToken);
 
             if (marks[0] == 0)
@@ -148,7 +148,7 @@ public sealed class PolicyCommandDeduplicationTests(PostgreSqlFixture fixture)
 
         Assert.DoesNotContain(
             store.Options.Storage.ExtendedSchemaObjects,
-            static schemaObject => schemaObject.Identifier.Name == "thessera_processed_commands");
+            static schemaObject => schemaObject.Identifier.Name == "thessera_marten_processed_commands");
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }

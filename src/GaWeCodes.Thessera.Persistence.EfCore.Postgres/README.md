@@ -54,6 +54,7 @@ not, because without it a concurrent write is silently overwritten instead of fa
 
 ```csharp
 using GaWeCodes.Thessera.Persistence.EfCore;
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored;
 using Microsoft.EntityFrameworkCore;
 
 public sealed class ReadingWriteDbContext(DbContextOptions<ReadingWriteDbContext> options) : DbContext(options)
