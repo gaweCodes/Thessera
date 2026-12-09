@@ -175,5 +175,6 @@ internal static class ThesseraComposition
             options.Wiring.Persistence,
             services,
             provider.GetRequiredService<CommandStoreRouter>()));
+        services.AddSingleton<IStartupCheck>(new ProcessedCommandLogPresenceCheck(services));
     }
 }

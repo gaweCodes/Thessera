@@ -8,6 +8,7 @@ using GaWeCodes.Thessera.Persistence.Marten.ReadModels;
 using GaWeCodes.Thessera.Npgsql;
 using GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring;
 using GaWeCodes.Thessera.Wolverine.Diagnostics;
+using GaWeCodes.Thessera.Wolverine.Persistence;
 using JasperFx;
 using JasperFx.Events;
 using Marten;
@@ -56,6 +57,9 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
                 storeOptions.Events.MapEventType(domainEventType, eventName);
             }
 
+            storeOptions.Storage.ExtendedSchemaObjects.Add(
+                MartenProcessedCommandLog.CreateTable(storeOptions.DatabaseSchemaName));
+
             return storeOptions;
         }).UseLightweightSessions()
             .IntegrateWithWolverine();
@@ -67,11 +71,16 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
         if (context.ClaimedAggregates.Count == 0)
         {
             services.TryAddScoped<IUnitOfWork, MartenUnitOfWork>();
+            services.TryAddScoped<IProcessedCommandLog>(
+                static provider => new MartenProcessedCommandLog(provider.GetRequiredService<IDocumentSession>()));
             services.TryAddScoped(typeof(IRepository<,>), typeof(MartenEventSourcedRepository<,>));
         }
         else
         {
             services.TryAddKeyedScoped<IUnitOfWork, MartenUnitOfWork>(context.StoreId);
+            services.TryAddKeyedScoped<IProcessedCommandLog>(
+                context.StoreId,
+                static (provider, _) => new MartenProcessedCommandLog(provider.GetRequiredService<IDocumentSession>()));
 
             foreach (var aggregateType in context.ClaimedAggregates)
             {
@@ -97,6 +106,9 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
 
         context.UseWolverineRuntime().TryClaimMainMessageStore();
         DeadLetterHealthCheckRegistration.Register(services);
+        ProcessedCommandRetentionRegistration.Register(
+            services,
+            context.ClaimedAggregates.Count == 0 ? null : context.StoreId);
     }
 
     private static bool IsEventSourced(Type aggregateType, Type keyType) =>

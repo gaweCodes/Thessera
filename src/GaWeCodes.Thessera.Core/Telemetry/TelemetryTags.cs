@@ -35,4 +35,8 @@ internal static class TelemetryTags
     public const string ProjectionHandler = "thessera.projection.handler";
 
     public const string IntegrationEventsPublished = "thessera.integration_events.published";
+
+    public const string PolicyCommandSkipped = "thessera.policy_command.skipped";
+
+    public const string PolicyCommandId = "thessera.policy_command.id";
 }

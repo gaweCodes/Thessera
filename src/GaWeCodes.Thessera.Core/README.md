@@ -130,9 +130,10 @@ package contributes to this same registration through a `Use*` extension on `The
 Before hosted services start, the core checks that every discovered command and query has exactly
 one handler, that the aggregate style matches the chosen store, that aggregate state binds to
 itself, that every integration-event mapper is reachable, that a unit of work exists when
-commands do, and — once more than one store is selected — that every command handler touches
-aggregates of a single store only. Each check exists because the failure it catches is otherwise
-silent until production. Store and transport packages add checks of their own.
+commands do, that every unit of work has a processed-command log beside it once a domain-event
+policy is registered, and — once more than one store is selected — that every command handler
+touches aggregates of a single store only. Each check exists because the failure it catches is
+otherwise silent until production. Store and transport packages add checks of their own.
 
 Add your own with `IStartupCheck` (or `SynchronousStartupCheck`) and a `StartupPhase`.
 
@@ -141,7 +142,8 @@ Add your own with `IStartupCheck` (or `SynchronousStartupCheck`) and a `StartupP
 The `ActivitySource` is named `Thessera`; add it with `AddSource("Thessera")`. Tags are prefixed
 `thessera.` (`thessera.request.name`, `thessera.outcome`, `thessera.aggregate.name`, …). Published
 integration events carry the publishing context in the `thessera.source-context` message header,
-which is how a service recognises and skips its own events.
+which is how a service recognises and skips its own events. A policy command skipped because it
+already committed is recorded as a `thessera.policy_command.skipped` event on the current activity.
 
 ## The stream key is a wire format
 
@@ -176,8 +178,14 @@ strictly against the public API and both compiled against exactly these types.
   implementation writes against. `AggregateTracker<T>.MarkRemoved` refuses an aggregate that raised
   no event, and `IsRemoved` tells the unit of work to delete rather than save it.
 - `ProjectionRunner` and `PolicyRunner` — what a runtime calls when it handles a projection or a
-  policy envelope. `PolicyRunner` sends each decided command from a DI scope of its own, and does
-  not retry a command whose only failures are the erased-subject failure.
+  policy envelope. `PolicyRunner` sends each decided command from a DI scope of its own, under an
+  identity that is the same on every retry, skips — and logs — a command the store has already
+  marked processed, and does not retry a command whose only failures are the erased-subject failure.
+- `IProcessedCommandLog` — the store's record of the policy commands it has processed.
+  `PolicyRunner` looks a command up in the log of the store the command is routed to, refreshes the
+  mark of one it skips, and otherwise stages a mark in the command's scope, so the mark commits with
+  the command's changes. A store that has a unit of work registers its log under the same key; a
+  host with a policy does not start otherwise.
 - `IPersistenceFaultTranslator` — turn a driver exception into a `Failure`.
 
 Two honest notes. A transactional outbox has to know the message engine, so a store adapter will in

@@ -1,4 +1,5 @@
 using GaWeCodes.Thessera.Persistence.EfCore;
+using GaWeCodes.Thessera.Persistence.EfCore.StateStored;
 using Microsoft.EntityFrameworkCore;
 
 namespace ErasureWithMessaging;
@@ -30,6 +31,7 @@ public sealed class ErasureDbContext(DbContextOptions<ErasureDbContext> options)
             });
         });
 
+        modelBuilder.MapThesseraProcessedCommands();
         modelBuilder.ApplyEntityKeyConversions();
     }
 }

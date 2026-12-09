@@ -1,7 +1,9 @@
 # 0028 — A domain-event policy turns an event into commands, on its own queue
 
 - **Status:** Superseded by [0039](0039-an-erased-data-subject-is-an-expected-failure.md) for a
-  command that ends in the erased-subject failure, which is not retried; unchanged otherwise.
+  command that ends in the erased-subject failure, which is not retried, and by
+  [0044](0044-a-retried-policy-skips-the-commands-that-already-committed.md) for a command that
+  already committed, which a retry skips; unchanged otherwise.
 - **Date:** 2026-12-02
 
 ## Context

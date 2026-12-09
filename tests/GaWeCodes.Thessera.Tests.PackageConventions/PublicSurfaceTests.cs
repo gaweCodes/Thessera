@@ -84,6 +84,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Wolverine.Diagnostics.DeadLetterHealthCheckRegistration",
         "GaWeCodes.Thessera.Wolverine.Messaging.Transport.IWolverineMessagingTransport",
         "GaWeCodes.Thessera.Wolverine.Persistence.IOutboxDurabilityConfigurator",
+        "GaWeCodes.Thessera.Wolverine.Persistence.ProcessedCommandRetentionRegistration",
     ];
 
     private static readonly string[] IntendedCoreStoreAuthorApi =
@@ -91,6 +92,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Persistence.AggregateTracker`1",
         "GaWeCodes.Thessera.Core.Persistence.DomainEventEnvelopeFactory",
         "GaWeCodes.Thessera.Core.Persistence.EntityKeyFormatter",
+        "GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog",
         "GaWeCodes.Thessera.Core.Persistence.ITrackedAggregate",
         "GaWeCodes.Thessera.Core.Persistence.PersistenceFailureCodes",
         "GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildWriter",
@@ -109,6 +111,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver",
         "GaWeCodes.Thessera.Persistence.EfCore.ReadModels.StateStoredReadModelRebuildRunner`1",
         "GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData.PersonalDataBackfillRunner`1",
+        "GaWeCodes.Thessera.Persistence.EfCore.StateStored.ProcessedCommandModelBuilderExtensions",
     ];
 
     private static readonly string[] IntendedEfCorePostgresApi =

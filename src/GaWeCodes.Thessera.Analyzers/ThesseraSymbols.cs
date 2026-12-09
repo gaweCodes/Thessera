@@ -30,6 +30,8 @@ internal static class ThesseraSymbols
 
     internal const string RepositoryMetadataName = "GaWeCodes.Thessera.Application.Persistence.IRepository`2";
 
+    internal const string DomainEventPolicyMetadataName = "GaWeCodes.Thessera.Application.DomainEvents.IDomainEventPolicy`1";
+
     internal const string DomainAssemblyName = "GaWeCodes.Thessera.Domain";
 
     internal const string ApplicationAssemblyName = "GaWeCodes.Thessera.Application";

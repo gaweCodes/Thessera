@@ -66,9 +66,13 @@ added to your build output, and nothing needs a version bump when the rest of th
 | `THSS0009` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose argument implements `IRetiredDomainEvent<TSuccessor>` — the compile-time twin of the exception `RaiseEvent` throws. |
 | `THSS0010` | A command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory` — any of which can dispatch another command or query from inside the command and commit its unit of work early. |
 | `THSS0011` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose event type has no case in the `Apply` of the root aggregate state that folds it — for a child entity, the state of every root that owns it. A catch-all (`_`, `object`, `IDomainEvent`) is no case; an event that leaves the state unchanged on purpose gets an explicit `X => this` case. Reported at the end of the compilation, so an IDE shows it only with full solution analysis. |
+| `THSS0012` | A non-abstract type implementing `IDomainEventPolicy<TDomainEvent>` whose constructor takes a parameter. A retried policy skips the commands that already committed by their position among those `Decide` returns, so `Decide` has to decide from the event and its metadata alone; a dependency is the usual way an answer that changes between two attempts gets in. |
 
-Every rule is `Error` severity and enabled by default — a build with one of these violations does not
-merely warn, it fails, the same way a build with a missing `using` fails. All rules read their types
+Every rule is enabled by default and of `Error` severity, apart from `THSS0012` — a build with one of
+these violations does not merely warn, it fails, the same way a build with a missing `using` fails.
+`THSS0012` is a `Warning`, because a dependency that cannot change, such as configuration, is
+legitimate and no compiler can tell it apart from one that can; suppress it on such a policy with a
+justification. All rules read their types
 directly off the compilation being built, by metadata name and owning assembly
 (`Compilation.GetTypesByMetadataName`, keeping only the type from `GaWeCodes.Thessera.Domain`,
 `GaWeCodes.Thessera.Application`, EF Core or Marten), never by referencing
@@ -85,8 +89,9 @@ Read the reasoning behind each rule in
 [ADR 0016](../../docs/architecture/0016-one-store-per-aggregate-not-per-host.md),
 [ADR 0018](../../docs/architecture/0018-analyzer-catches-unit-of-work-bypass.md),
 [ADR 0022](../../docs/architecture/0022-retired-domain-events-are-upcast-when-read.md),
-[ADR 0034](../../docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md) and
-[ADR 0043](../../docs/architecture/0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md).
+[ADR 0034](../../docs/architecture/0034-an-analyzer-rule-refuses-a-command-handler-a-way-to-dispatch.md),
+[ADR 0043](../../docs/architecture/0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md) and
+[ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
 
 ## What this deliberately does not check
 
@@ -201,6 +206,22 @@ public sealed class RecordReadingHandler(IRepository<Reading, ReadingId> reading
         reading!.Record(command.Value);
         return Result.Success();
     }
+}
+```
+
+```csharp
+// THSS0012: what Decide returns depends on the clock, so a retry may decide other commands.
+public sealed class RemindOfMissingReading(TimeProvider time) : IDomainEventPolicy<ReadingSkipped>
+{
+    public IEnumerable<ICommand> Decide(ReadingSkipped domainEvent, DomainEventMetadata metadata) =>
+        time.GetUtcNow().Hour < 22 ? [new RemindPatient(domainEvent.PatientId)] : [];
+}
+
+// Compiles cleanly: the decision rests on the event and its metadata alone.
+public sealed class RemindOfMissingReading : IDomainEventPolicy<ReadingSkipped>
+{
+    public IEnumerable<ICommand> Decide(ReadingSkipped domainEvent, DomainEventMetadata metadata) =>
+        metadata.OccurredAt.Hour < 22 ? [new RemindPatient(domainEvent.PatientId)] : [];
 }
 ```
 

@@ -119,6 +119,8 @@ public sealed class PolicyRunnerTests
         services.AddScoped<PolicyRunner>();
         configure(services);
         services.TryAddSingleton(new SendOutcome());
+        services.AddLogging();
+        services.AddThessera(_ => { });
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 

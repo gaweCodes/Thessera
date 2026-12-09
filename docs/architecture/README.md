@@ -101,7 +101,9 @@ What the picture is trying to make obvious:
   persisted — the commands are decided when the message is handled — see
   [0028](0028-domain-event-policies-turn-an-event-into-commands.md). A command that fails only
   because its data subject was erased is not retried, since no retry can succeed — see
-  [0039](0039-an-erased-data-subject-is-an-expected-failure.md).
+  [0039](0039-an-erased-data-subject-is-an-expected-failure.md). A retry skips the commands that
+  already committed, which asks `Decide` to decide the same commands from the same event every time
+  — see [0044](0044-a-retried-policy-skips-the-commands-that-already-committed.md).
 - **Removing an aggregate is a change like any other.** `IRepository.RemoveAsync` marks it, the
   same commit deletes its row or its stream, and the event it raised to announce the removal is
   what policies and projections react to — see
@@ -215,6 +217,9 @@ What the picture is trying to make obvious:
 - [0043 — An analyzer rule requires a case in Apply for every raised event](0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md).
   Why an event an aggregate or child entity raises must be named in the root state's `Apply`, how
   an intended no-op is written as an explicit case, and the `THSS0011` rule that enforces it.
+- [0044 — A retried policy skips the commands that already committed](0044-a-retried-policy-skips-the-commands-that-already-committed.md).
+  How each command a policy decides gets a stable identity, why its mark commits with the command's
+  own transaction, how long marks are kept, and why EF Core maps the table into the consumer's model.
 
 ### How the repository is kept honest
 

@@ -282,8 +282,12 @@ A reaction to a domain event that changes something else: `IDomainEventPolicy<TD
 decides which commands follow from the event, and each of them is sent through `ISender` in a scope
 and unit of work of its own. Policies run on a durable queue of their own, beside the projections'.
 Only the
-event is persisted; the commands are decided anew whenever the message is handled, so they must be
-idempotent — see [0028](architecture/0028-domain-event-policies-turn-an-event-into-commands.md).
+event is persisted; the commands are decided anew whenever the message is handled — see
+[0028](architecture/0028-domain-event-policies-turn-an-event-into-commands.md). A retry skips the
+commands that already committed, recognised by an identity derived from the event, the policy, the
+command's type and its position, so `Decide` has to decide the same commands in the same order every
+time; a command that can arrive by any other path still has to be idempotent — see
+[0044](architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
 
 ### Dead letter, dead-letter retention
 

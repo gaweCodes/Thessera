@@ -4,3 +4,8 @@ GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer
 GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.DomainEventWithoutApplyCaseAnalyzer() -> void
 override GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
 override GaWeCodes.Thessera.Analyzers.DomainEventWithoutApplyCaseAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>
+const GaWeCodes.Thessera.Analyzers.DomainEventPolicyDependencyAnalyzer.DiagnosticId = "THSS0012" -> string!
+GaWeCodes.Thessera.Analyzers.DomainEventPolicyDependencyAnalyzer
+GaWeCodes.Thessera.Analyzers.DomainEventPolicyDependencyAnalyzer.DomainEventPolicyDependencyAnalyzer() -> void
+override GaWeCodes.Thessera.Analyzers.DomainEventPolicyDependencyAnalyzer.Initialize(Microsoft.CodeAnalysis.Diagnostics.AnalysisContext! context) -> void
+override GaWeCodes.Thessera.Analyzers.DomainEventPolicyDependencyAnalyzer.SupportedDiagnostics.get -> System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.DiagnosticDescriptor!>

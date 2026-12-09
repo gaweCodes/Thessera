@@ -161,8 +161,20 @@ public sealed class EraseReadingsOfErasedPatient : IDomainEventPolicy<PatientEra
 `Decide` only decides. The runtime sends each command through `ISender` in a scope and unit of
 work of its own, after the original commit, so the aggregates involved become consistent
 eventually rather than in one transaction. Only the event is persisted; the commands are decided
-again whenever the message is retried — including those that already succeeded — so they must be
+again whenever the message is retried. Each decided command carries an identity derived from the
+event, the policy, the command's type and its position, and the store marks it processed in the
+command's own transaction, so a retry skips the commands that already committed — and logs each
+skip. The store has to keep those marks: Marten creates their table itself, an EF Core write
+context maps it with `modelBuilder.MapThesseraProcessedCommands()` and creates it in a migration.
+A command sent by any other path is not marked, so a command that can arrive twice still has to be
 idempotent.
+
+Because a command is recognised by its position, `Decide` has to decide the same commands, in the
+same order, every time it sees the same event. Decide from the event and its metadata alone: no
+injected service, no clock, no lookup. Analyzer rule `THSS0012` warns on a policy whose constructor
+takes a dependency. Prefer identifiers over personal data when deciding how many commands to send —
+a field whose subject has been erased reads as its fallback on a later retry. See
+[ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
 
 ### Reading another aggregate's value
 

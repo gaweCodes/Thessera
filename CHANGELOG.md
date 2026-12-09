@@ -19,9 +19,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that leaves the state unchanged on purpose gets an explicit `X => this` case, as the Erasure and
   CryptoShredding examples now have for their erase and unlink events. See
   [ADR 0043](docs/architecture/0043-an-analyzer-rule-requires-a-case-in-apply-for-every-raised-event.md).
+- A retried domain-event policy skips the commands that already committed. Each command a policy
+  decides gets an identity derived from the event, the policy, the command's type and its ordinal,
+  and the store marks it processed in the command's own transaction through the new
+  `IProcessedCommandLog`. Marten keeps the marks in a `thessera_processed_commands` table it
+  provisions itself; the Wolverine package purges marks older than the dead-letter expiry plus a
+  day. A skip is logged, recorded as a `thessera.policy_command.skipped` activity event and
+  refreshes its mark, so the retention counts from the last arrival. See
+  [ADR 0044](docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
+- Analyzer rule `THSS0012` warns on a domain-event policy whose constructor takes a dependency:
+  `Decide` has to decide the same commands, in the same order, from the same event on every retry,
+  since a command is recognised as already committed by its position. See
+  [ADR 0044](docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
+- A host that registers a domain-event policy refuses to start while a unit of work has no
+  `IProcessedCommandLog` registered under the same key, so a consumer's own store cannot run
+  policies without deduplication unnoticed.
 
 ### Changed
 
+- **Breaking:** an EF Core host that registers a domain-event policy refuses to start until its
+  write context maps the processed-command table with `modelBuilder.MapThesseraProcessedCommands()`
+  and a migration creates it.
 - The guidance that a domain event carries identities, not personal data, is replaced: an
   aggregate's state changes only through its events, so personal data the state or a projection
   needs travels in the event and is marked `[PersonalData]`. The Domain, Application and Gdpr

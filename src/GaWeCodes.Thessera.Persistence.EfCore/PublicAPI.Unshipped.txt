@@ -1,1 +1,3 @@
 #nullable enable
+GaWeCodes.Thessera.Persistence.EfCore.StateStored.ProcessedCommandModelBuilderExtensions
+static GaWeCodes.Thessera.Persistence.EfCore.StateStored.ProcessedCommandModelBuilderExtensions.MapThesseraProcessedCommands(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? schema = null) -> Microsoft.EntityFrameworkCore.ModelBuilder!

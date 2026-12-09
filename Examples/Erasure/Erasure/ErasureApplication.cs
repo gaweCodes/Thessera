@@ -64,7 +64,13 @@ public sealed class ErasureApplication : IAsyncDisposable
                     id uuid primary key,
                     patient_id uuid not null references patients (id) on delete cascade,
                     assigned_at timestamp with time zone not null
-                )
+                );
+                create table if not exists thessera_processed_commands (
+                    command_id uuid primary key,
+                    processed_at timestamp with time zone not null
+                );
+                create index if not exists ix_thessera_processed_commands_processed_at
+                    on thessera_processed_commands (processed_at)
                 """,
                 cancellationToken).ConfigureAwait(false);
         }

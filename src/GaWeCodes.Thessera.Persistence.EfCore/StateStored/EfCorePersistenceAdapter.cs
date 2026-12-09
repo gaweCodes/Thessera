@@ -6,6 +6,7 @@ using GaWeCodes.Thessera.Persistence.EfCore.ReadModels;
 using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring;
 using GaWeCodes.Thessera.Wolverine.Diagnostics;
+using GaWeCodes.Thessera.Wolverine.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -109,11 +110,15 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
         if (context.ClaimedAggregates.Count == 0)
         {
             services.TryAddScoped<IUnitOfWork, EfCoreUnitOfWork<TContext>>();
+            services.TryAddScoped<IProcessedCommandLog>(static provider =>
+                new EfCoreProcessedCommandLog<TContext>(provider.GetRequiredService<TContext>()));
             services.TryAddScoped(typeof(IRepository<,>), typeof(EfCoreRepository<,>));
         }
         else
         {
             services.TryAddKeyedScoped<IUnitOfWork, EfCoreUnitOfWork<TContext>>(context.StoreId);
+            services.TryAddKeyedScoped<IProcessedCommandLog>(context.StoreId, static (provider, _) =>
+                new EfCoreProcessedCommandLog<TContext>(provider.GetRequiredService<TContext>()));
 
             foreach (var aggregateType in context.ClaimedAggregates)
             {
@@ -135,8 +140,10 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IStartupCheck, AggregateStateModelCheck<TContext>>());
         services.AddSingleton<IStartupCheck>(new WriteDbContextLifetimeCheck<TContext>(services));
+        services.AddSingleton<IStartupCheck>(provider => new ProcessedCommandMappingCheck<TContext>(services, provider));
         var runtime = context.UseWolverineRuntime();
         runtime.AddOutboxDurability(new EfCoreOutboxDurability(driver, connectionString, runtime, typeof(TContext)));
         DeadLetterHealthCheckRegistration.Register(services);
+        ProcessedCommandRetentionRegistration.Register(services, context.ClaimedAggregates.Count == 0 ? null : context.StoreId);
     }
 }

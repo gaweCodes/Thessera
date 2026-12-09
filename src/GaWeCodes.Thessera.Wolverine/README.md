@@ -97,6 +97,11 @@ of them would each hold half of the delivery guarantees.
 
   Setting `DeadLetterQueueExpirationEnabled` to `false` turns expiry off again — and keeps any
   personal data those messages carry for as long as they stay.
+- **A purge of processed policy commands**, when a store is selected: the marks that let a retried
+  policy skip the commands that already committed are deleted once they are older than the
+  dead-letter expiry plus a day, since no copy of their message can arrive after that. A skip
+  refreshes its mark, so the window counts from the last arrival, not the first. It runs once
+  the host has started and then every hour; with dead-letter expiry turned off, marks are kept.
 - **Integration-event topics** on `Policies.AllSenders`, filtered to `IIntegrationEvent`. This is
   broker-neutral: `[IntegrationEventTopic]` takes effect on **any** transport, and a transport author
   contributes nothing to make it work.

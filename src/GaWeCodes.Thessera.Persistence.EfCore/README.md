@@ -106,8 +106,19 @@ modelBuilder.ApplyEntityKeyConversions();
 That converts every `IEntityKey<TValue>` property to its bare value, so a column holds a `uuid` or a
 `bigint` rather than a serialized object.
 
+A host with a domain-event policy also maps the table in which the store marks the commands a policy
+sent, so a retry skips those that already committed, and creates it in its own migration:
+
+```csharp
+modelBuilder.MapThesseraProcessedCommands();
+```
+
+The table is `thessera_processed_commands`, in the schema passed or the model's default. See
+[ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
+
 At startup the model is checked: every aggregate state has to be mapped and bound to itself, its
-`Version` has to be the concurrency token, and the write `DbContext` has to be scoped. Each of these
+`Version` has to be the concurrency token, the write `DbContext` has to be scoped, and, when the host
+registers a domain-event policy, the processed-command table has to be mapped. Each of these
 failures is otherwise silent until the first save — a missing concurrency token even longer, until
 two writers race and the later one overwrites the earlier without a conflict
 ([ADR 0019](../../docs/architecture/0019-version-must-be-the-concurrency-token.md)).

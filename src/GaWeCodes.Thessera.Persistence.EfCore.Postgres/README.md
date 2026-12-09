@@ -79,10 +79,16 @@ public sealed class ReadingWriteDbContext(DbContextOptions<ReadingWriteDbContext
             });
         });
 
+        modelBuilder.MapThesseraProcessedCommands();
         modelBuilder.ApplyEntityKeyConversions();
     }
 }
 ```
+
+`MapThesseraProcessedCommands()` maps the table in which the store marks the commands a
+domain-event policy sent, so a retried policy skips those that already committed
+([ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md)).
+A host that registers a policy refuses to start without it; a host without policies may leave it out.
 
 ### 2. Select the store
 
@@ -122,9 +128,10 @@ mapping. The event it raised to announce the removal is written to the outbox li
 
 ### 3. Create the schema
 
-The package does not run migrations for you. Use EF Core migrations for your own tables and let
-Wolverine build its message storage — say `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)`
-in the migration job only, and leave services on the default `Never`.
+The package does not run migrations for you. Use EF Core migrations for your own tables — the
+processed-command table included, once it is mapped — and let Wolverine build its message storage —
+say `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` in the migration job only, and
+leave services on the default `Never`.
 
 ### 4. Rebuild a read model when a projection changes
 
@@ -189,6 +196,8 @@ the shipped PostgreSQL driver already does it for you.
   permanent. If you mean it — a spike, or a migration you have planned — say
   `WithoutEventHistory()`.
 - Every aggregate state is **mapped and self-bound** in the model.
+- The write `DbContext` **maps the processed-command table**, when the host registers a
+  domain-event policy.
 - The write `DbContext` is registered with a **scoped** lifetime.
 
 ## Failures you get back as `Result`, not exceptions
