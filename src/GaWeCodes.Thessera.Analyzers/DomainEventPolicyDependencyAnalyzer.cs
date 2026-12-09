@@ -14,14 +14,18 @@ namespace GaWeCodes.Thessera.Analyzers;
 /// its position among the commands decided, so that the commands that already committed are skipped.
 /// That holds only while <c>Decide</c> decides the same commands, in the same order, from the same
 /// event. A dependency is the usual way an answer that can change between two attempts gets in. A
-/// warning, not an error: a dependency that cannot change, such as configuration, is suppressed on
-/// the policy with a justification.
+/// logger is exempt, since writing to it cannot change what <c>Decide</c> returns. A warning, not an
+/// error: a dependency that cannot change, such as configuration, is suppressed on the policy with a
+/// justification.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DomainEventPolicyDependencyAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>The diagnostic id this analyzer reports.</summary>
     public const string DiagnosticId = "THSS0012";
+
+    private const string LoggerMetadataName = "Microsoft.Extensions.Logging.ILogger";
+    private const string LoggingAbstractionsAssemblyName = "Microsoft.Extensions.Logging.Abstractions";
 
     private static readonly DiagnosticDescriptor Rule = new(
         DiagnosticId,
@@ -61,13 +65,20 @@ public sealed class DomainEventPolicyDependencyAnalyzer : DiagnosticAnalyzer
                 return;
             }
 
+            var logger = compilationContext.Compilation.ResolveType(LoggerMetadataName, LoggingAbstractionsAssemblyName);
+
             compilationContext.RegisterSymbolAction(
-                symbolContext => Analyze(symbolContext, policy),
+                symbolContext => Analyze(symbolContext, policy, logger),
                 SymbolKind.NamedType);
         });
     }
 
-    private static void Analyze(SymbolAnalysisContext context, INamedTypeSymbol policy)
+    private static bool IsLogger(ITypeSymbol type, INamedTypeSymbol? logger) =>
+        logger is not null
+        && (SymbolEqualityComparer.Default.Equals(type, logger)
+            || type.AllInterfaces.Any(candidate => SymbolEqualityComparer.Default.Equals(candidate, logger)));
+
+    private static void Analyze(SymbolAnalysisContext context, INamedTypeSymbol policy, INamedTypeSymbol? logger)
     {
         var type = (INamedTypeSymbol)context.Symbol;
 
@@ -78,7 +89,7 @@ public sealed class DomainEventPolicyDependencyAnalyzer : DiagnosticAnalyzer
 
         foreach (var constructor in type.InstanceConstructors.Where(static constructor => !constructor.IsImplicitlyDeclared))
         {
-            foreach (var parameter in constructor.Parameters)
+            foreach (var parameter in constructor.Parameters.Where(parameter => !IsLogger(parameter.Type, logger)))
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     Rule,

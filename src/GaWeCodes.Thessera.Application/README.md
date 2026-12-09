@@ -172,7 +172,7 @@ idempotent.
 Because a command is recognised by its position, `Decide` has to decide the same commands, in the
 same order, every time it sees the same event. Decide from the event and its metadata alone: no
 injected service, no clock, no lookup. Analyzer rule `THSS0012` warns on a policy whose constructor
-takes a dependency. Prefer identifiers over personal data when deciding how many commands to send —
+takes a dependency other than a logger. Prefer identifiers over personal data when deciding how many commands to send —
 a field whose subject has been erased reads as its fallback on a later retry. See
 [ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md).
 

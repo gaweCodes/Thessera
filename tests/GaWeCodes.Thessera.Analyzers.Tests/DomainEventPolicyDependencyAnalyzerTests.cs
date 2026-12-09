@@ -1,5 +1,6 @@
 using System.Globalization;
 using GaWeCodes.Thessera.Analyzers;
+using Microsoft.CodeAnalysis;
 
 namespace GaWeCodes.Thessera.Tests;
 
@@ -87,6 +88,39 @@ public sealed class DomainEventPolicyDependencyAnalyzerTests
     }
 
     [Fact]
+    public async Task APolicyThatTakesOnlyALogger_IsNotFlagged()
+    {
+        var source = Prelude + """
+
+            public sealed class CloseAccountsPolicy(
+                Microsoft.Extensions.Logging.ILogger<CloseAccountsPolicy> typed,
+                Microsoft.Extensions.Logging.ILogger untyped) : IDomainEventPolicy<MemberLeft>
+            {
+                public IEnumerable<ICommand> Decide(MemberLeft domainEvent, DomainEventMetadata metadata) => [];
+            }
+            """;
+
+        Assert.Empty(await GetDiagnosticsAsync(source, Logging));
+    }
+
+    [Fact]
+    public async Task APolicyThatTakesALoggerAndADependency_IsFlaggedForTheDependencyOnly()
+    {
+        var source = Prelude + """
+
+            public sealed class CloseAccountsPolicy(
+                Microsoft.Extensions.Logging.ILogger<CloseAccountsPolicy> logger,
+                Directory directory) : IDomainEventPolicy<MemberLeft>
+            {
+                public IEnumerable<ICommand> Decide(MemberLeft domainEvent, DomainEventMetadata metadata) => [];
+            }
+            """;
+
+        var diagnostic = Assert.Single(await GetDiagnosticsAsync(source, Logging));
+        Assert.Contains("'Directory'", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AClassThatIsNoPolicy_IsNotFlagged()
     {
         var source = Prelude + """
@@ -97,6 +131,15 @@ public sealed class DomainEventPolicyDependencyAnalyzerTests
         Assert.Empty(await GetDiagnosticsAsync(source));
     }
 
-    private static Task<System.Collections.Immutable.ImmutableArray<Microsoft.CodeAnalysis.Diagnostic>> GetDiagnosticsAsync(string source) =>
-        AnalyzerTestHarness.GetDiagnosticsAsync(new DomainEventPolicyDependencyAnalyzer(), source, referenceApplication: true);
+    private static MetadataReference Logging { get; } =
+        MetadataReference.CreateFromFile(typeof(Microsoft.Extensions.Logging.ILogger).Assembly.Location);
+
+    private static Task<System.Collections.Immutable.ImmutableArray<Diagnostic>> GetDiagnosticsAsync(
+        string source,
+        params MetadataReference[] references) =>
+        AnalyzerTestHarness.GetDiagnosticsAsync(
+            new DomainEventPolicyDependencyAnalyzer(),
+            source,
+            referenceApplication: true,
+            additionalReferences: references);
 }

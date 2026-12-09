@@ -66,7 +66,7 @@ added to your build output, and nothing needs a version bump when the rest of th
 | `THSS0009` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose argument implements `IRetiredDomainEvent<TSuccessor>` — the compile-time twin of the exception `RaiseEvent` throws. |
 | `THSS0010` | A command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory` — any of which can dispatch another command or query from inside the command and commit its unit of work early. |
 | `THSS0011` | A call to `RaiseEvent` on `AggregateRoot<TKey, TState>` or `Entity<TKey, TState>` whose event type has no case in the `Apply` of the root aggregate state that folds it — for a child entity, the state of every root that owns it. A catch-all (`_`, `object`, `IDomainEvent`) is no case; an event that leaves the state unchanged on purpose gets an explicit `X => this` case. Reported at the end of the compilation, so an IDE shows it only with full solution analysis. |
-| `THSS0012` | A non-abstract type implementing `IDomainEventPolicy<TDomainEvent>` whose constructor takes a parameter. A retried policy skips the commands that already committed by their position among those `Decide` returns, so `Decide` has to decide from the event and its metadata alone; a dependency is the usual way an answer that changes between two attempts gets in. |
+| `THSS0012` | A non-abstract type implementing `IDomainEventPolicy<TDomainEvent>` whose constructor takes a parameter other than an `ILogger` or `ILogger<T>`. A retried policy skips the commands that already committed by their position among those `Decide` returns, so `Decide` has to decide from the event and its metadata alone; a dependency is the usual way an answer that changes between two attempts gets in, and a logger is exempt because writing to it cannot change that answer. |
 
 Every rule is enabled by default and of `Error` severity, apart from `THSS0012` — a build with one of
 these violations does not merely warn, it fails, the same way a build with a missing `using` fails.
@@ -81,7 +81,9 @@ code. A same-named type in another assembly is therefore ignored; a compilation 
 reference the relevant type at all resolves nothing and the rule silently reports zero diagnostics
 for it. `THSS0010` resolves the command-handler contracts the same way, and recognises the three
 injected types by their full name — `ISender`, `System.IServiceProvider` and
-`Microsoft.Extensions.DependencyInjection.IServiceScopeFactory`.
+`Microsoft.Extensions.DependencyInjection.IServiceScopeFactory`. `THSS0012` resolves `ILogger` from
+`Microsoft.Extensions.Logging.Abstractions` the same way, so a same-named logger elsewhere is no
+exemption.
 
 Read the reasoning behind each rule in
 [ADR 0014](../../docs/architecture/0014-a-compile-time-analyzer-catches-four-startup-checks.md),

@@ -33,7 +33,7 @@ public interface IDomainEventPolicy<in TDomainEvent>
     /// time the event is handled, with the code deployed at that time, and a command is recognised as
     /// already committed by its position among them. Decide therefore from the event and its metadata
     /// alone, so that the same event always yields the same commands in the same order; analyzer rule
-    /// THSS0012 flags a policy that takes a dependency.
+    /// THSS0012 flags a policy that takes a dependency other than a logger.
     /// </remarks>
     IEnumerable<ICommand> Decide(TDomainEvent domainEvent, DomainEventMetadata metadata);
 }
