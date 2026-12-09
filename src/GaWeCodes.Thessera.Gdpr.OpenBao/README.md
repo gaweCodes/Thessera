@@ -177,13 +177,20 @@ start and says how many keys are behind; lower it again, re-wrap, and raise it t
 - **Where OpenBao runs decides what it protects against.** A hardened container on the same
   machine as the database keeps the master key out of every dump and backup of the key store, but
   not from whoever takes over that machine. A separate machine or VM also withstands a compromised
-  database server. Run it in a container either way: the `openbao/openbao` image, with `mlock`
-  allowed, a persistent volume for its Raft storage, TLS, and its port reachable only by the
-  services that need it.
+  database server. Run it in a container either way: the `openbao/openbao` image, a persistent
+  volume for its Raft storage, TLS, and its port reachable only by the services that need it.
+- **The host keeps OpenBao's memory off the disk.** OpenBao no longer locks its memory since 2.0,
+  so `mlock`, `IPC_LOCK` and `disable_mlock` have no effect. Run it on a host whose swap is disabled
+  or encrypted, as
+  [OpenBao's installation guide](https://openbao.org/docs/install/#post-installation-hardening)
+  describes.
 - **OpenBao now holds the only copy of the master key.** The key cannot be exported, so a backup of
-  OpenBao's storage — a Raft snapshot — together with its unseal keys is the master key's backup.
-  Keep it apart from the backups of the data and of the key store. Losing OpenBao and its backup
-  loses every personal field for good.
+  OpenBao's storage — a Raft snapshot — together with what unseals it is the master key's backup:
+  with the default Shamir seal, its unseal keys; with an auto-unseal such as the static seal, the
+  seal key itself. The recovery keys an auto-unseal hands out at initialization authorize operations
+  but cannot unseal OpenBao, and without the seal key the snapshot cannot be restored. Keep both
+  apart from the backups of the data and of the key store. Losing OpenBao and its backup loses
+  every personal field for good.
 - **OpenBao is on the path of every key.** Creating a key and unwrapping one that is not cached is a
   call to OpenBao. A key is cached for one minute per instance; past that, a service cannot read
   personal data while OpenBao is unreachable. Run OpenBao where its availability matches the

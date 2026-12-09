@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The EF Core and EF Core PostgreSQL READMEs show the
   `using GaWeCodes.Thessera.Persistence.EfCore.StateStored;` that `MapThesseraProcessedCommands()`
   needs.
+- The Gdpr.OpenBao README no longer asks for `mlock`, which OpenBao removed in 2.0; it asks for a
+  host whose swap is disabled or encrypted instead. Its backup advice names what unseals the
+  snapshot under both the Shamir seal and an auto-unseal.
 
 ## [2.0.0-rc.2] - 2026-12-09
 
