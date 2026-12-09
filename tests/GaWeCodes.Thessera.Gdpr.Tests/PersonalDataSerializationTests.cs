@@ -283,8 +283,10 @@ public sealed class PersonalDataSerializationTests
     public void AReadOnlyHost_RefusesToWriteForASubjectItHasNoKeyFor()
     {
         using var provider = ReadOnlyProvider(new InMemoryKeyStore());
+        var patient = NewPatient();
 
-        Assert.Throws<InvalidOperationException>(() => Wrap(provider, new PatientRegistered(NewPatient(), "Ada Lovelace", null)));
+        var refused = Assert.Throws<InvalidOperationException>(() => Wrap(provider, new PatientRegistered(patient, "Ada Lovelace", null)));
+        Assert.DoesNotContain(patient.Value.ToString(), refused.Message, StringComparison.Ordinal);
     }
 
     private static PatientId NewPatient() => new(Guid.NewGuid());

@@ -61,7 +61,7 @@ public sealed class DevelopmentMasterKey : IMasterKey
 
         if (wrapped.MasterKeyVersion != Version || !wrapped.Ciphertext.StartsWith(Prefix, StringComparison.Ordinal))
         {
-            throw Unreadable(subjectId);
+            throw Unreadable();
         }
 
         byte[] sealedKey;
@@ -72,11 +72,11 @@ public sealed class DevelopmentMasterKey : IMasterKey
         }
         catch (FormatException exception)
         {
-            throw new CryptographicException(Unreadable(subjectId).Message, exception);
+            throw new CryptographicException(Unreadable().Message, exception);
         }
 
         return sealedKey.Length <= PersonalDataCipher.NonceSize
-            ? throw Unreadable(subjectId)
+            ? throw Unreadable()
             : PersonalDataCipher.Decrypt(
                 _key,
                 subjectId,
@@ -131,8 +131,8 @@ public sealed class DevelopmentMasterKey : IMasterKey
                 nameof(key));
     }
 
-    private static CryptographicException Unreadable(string subjectId) =>
-        new($"The stored key of the data subject '{subjectId}' was not wrapped by a development master key.");
+    private static CryptographicException Unreadable() =>
+        new("The stored key of the data subject was not wrapped by a development master key.");
 
     private WrappedDataSubjectKey Wrap(string subjectId, ReadOnlySpan<byte> key)
     {

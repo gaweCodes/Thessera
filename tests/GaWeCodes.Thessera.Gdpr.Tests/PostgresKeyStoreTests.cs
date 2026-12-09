@@ -168,7 +168,8 @@ public sealed class PostgresKeyStoreTests(PostgreSqlFixture fixture)
             [new DataSubjectTombstone(subject, erasedAt)],
             (await store.GetTombstonesAsync(TestContext.Current.CancellationToken))
                 .Where(tombstone => tombstone.SubjectId == subject));
-        Assert.Throws<DataSubjectErasedException>(() => store.GetOrCreateKey(subject));
+        var refused = Assert.Throws<DataSubjectErasedException>(() => store.GetOrCreateKey(subject));
+        Assert.DoesNotContain(subject, refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

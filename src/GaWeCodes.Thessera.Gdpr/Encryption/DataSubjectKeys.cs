@@ -22,11 +22,11 @@ internal sealed class DataSubjectKeys(IDataSubjectKeyReader reader, IDataSubject
         var key = store is not null
             ? store.GetOrCreateKey(subjectId)
             : reader.FindKey(subjectId) ?? throw new InvalidOperationException(
-                $"The data subject '{subjectId}' has no key, and this host reads keys without owning them. Personal " +
+                "A data subject has no key, and this host reads keys without owning them. Personal " +
                 "data of a subject can only be written once the service that owns the subject has created its key, " +
                 "and never after it was erased.");
 
-        Remember(subjectId, EnsureValid(subjectId, key));
+        Remember(subjectId, EnsureValid(key));
         return key;
     }
 
@@ -38,17 +38,17 @@ internal sealed class DataSubjectKeys(IDataSubjectKeyReader reader, IDataSubject
         }
 
         var key = reader.FindKey(subjectId);
-        Remember(subjectId, key is null ? null : EnsureValid(subjectId, key));
+        Remember(subjectId, key is null ? null : EnsureValid(key));
         return key;
     }
 
     public void Evict(string subjectId) => _cache.TryRemove(subjectId, out _);
 
-    private static byte[] EnsureValid(string subjectId, byte[] key) =>
+    private static byte[] EnsureValid(byte[] key) =>
         key.Length == PersonalDataCipher.KeySize
             ? key
             : throw new InvalidOperationException(
-                $"The key store returned a key of {key.Length} bytes for the data subject '{subjectId}'. Personal data " +
+                $"The key store returned a data-subject key of {key.Length} bytes. Personal data " +
                 $"is encrypted with AES-256, which needs {PersonalDataCipher.KeySize} bytes.");
 
     private bool TryGetCached(string subjectId, out byte[]? key)

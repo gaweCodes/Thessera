@@ -377,6 +377,9 @@ is decided in
   storing the outgoing message, then discards it and logs an error. It reaches no dead-letter queue,
   and the domain event's projections and policies still run. The receiving service never sees data
   it would only have to erase again.
+- **No exception message names a subject.** A subject's id is pseudonymous, which still makes it
+  personal data, and a message ends up in logs and traces that no erasure reaches. A failure names
+  the type, the property or the key store instead.
 - **Each marked field costs** a key lookup — mostly a cache hit — and one cipher operation on
   every write and read. Types without marked fields pay nothing.
 

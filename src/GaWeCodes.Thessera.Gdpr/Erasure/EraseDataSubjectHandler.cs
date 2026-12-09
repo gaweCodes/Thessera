@@ -32,7 +32,7 @@ public sealed class EraseDataSubjectHandler(IServiceScopeFactory scopes)
             if (result.IsFailure)
             {
                 throw new InvalidOperationException(
-                    $"The erase command {command.GetType().Name} for the data subject '{message.SubjectId}' failed: " +
+                    $"The erase command {command.GetType().Name} for a data subject failed: " +
                     string.Join("; ", result.Failures.Select(static failure => $"{failure.Code} {failure.Message}")) +
                     ". The key is already deleted; the message is retried, and the command is sent again at the next " +
                     "start, so it must be idempotent.");
