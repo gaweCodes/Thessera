@@ -8,13 +8,15 @@
 The Domain and Application READMEs, and [0029](0029-dead-letters-expire.md) after them, give one
 piece of guidance: a domain event carries identities, not personal data — name a person by their key
 and leave their name, address or measurements in the aggregate, so that nothing personal travels
-through a queue. [0031](0031-personal-data-in-events-is-crypto-shredded.md) kept that guidance as
+through a queue. That is Fowler's *Event Notification*, an event that carries little more than an
+id ("What do you mean by 'Event-Driven'?", 2017). [0031](0031-personal-data-in-events-is-crypto-shredded.md) kept that guidance as
 the default and took up crypto-shredding only for the case it named as unreachable: an
 event-sourced aggregate whose state is personal.
 
 The guidance cannot be followed by any aggregate whose state holds personal data, on either store.
 The state of an aggregate changes only by applying an event it raised — `RaiseEvent` hands the
-event to `Apply`, and there is no other way to set it. A name that is to be in the aggregate is
+event to `Apply`, and there is no other way to set it, the fold at the heart of event sourcing
+(Fowler, "Event Sourcing", 2005). A name that is to be in the aggregate is
 first in the event that puts it there, and with that event in the outbox, the inbox and dead-letter
 storage. A state-stored aggregate is no different from an event-sourced one here: its columns are
 the result of the same `Apply`. [0038](0038-personal-data-in-state-columns-is-crypto-shredded.md)
@@ -31,10 +33,14 @@ could reach neither.
 ## Decision
 
 A domain event carries the data its aggregate's state and its projections need, personal data
-included. Every personal property of an event is marked `[PersonalData]`, so that with
+included — Fowler's *Event-Carried State Transfer* (2017), whose cost, as he names it, is that the
+data is copied to every receiver.
+Every personal property of an event is marked `[PersonalData]`, so that with
 `GaWeCodes.Thessera.Gdpr` wired each copy — in the event stream, in a state column, in the outbox,
 the inbox and dead-letter storage, in another service, and in every backup that does not also hold
-the key — becomes unreadable once its subject is erased.
+the key — becomes unreadable once its subject is erased. That is *Crypto-Shredding* (Verraes,
+"Eventsourcing Patterns: Crypto-Shredding", 2019): one key per subject, and deleting the key makes
+every copy unusable.
 
 - **Identities only, where nothing personal changes.** An event whose state change is not personal
   names the person by their key and carries nothing more. That includes the event an aggregate
@@ -66,6 +72,9 @@ Neither the expiry of 0029 nor the mechanism of 0031 changes.
   stored.
 - Thessera cannot tell a personal property from any other. Marking it stays the domain's
   responsibility, as it was under 0031.
+- Whether deleting a key counts as erasing the data under the GDPR is a legal question that Verraes
+  leaves open, and this record does not answer it either. It makes every copy unreadable; it does
+  not make the ciphertext disappear.
 - Nothing in the public surface changes.
 
 ## Alternatives considered
@@ -79,7 +88,7 @@ the single path through `Apply` is what lets one domain model run state-stored o
 matter of wiring. A second path would hold only for the state store, and an event-sourced aggregate
 would still need the data in its events.
 
-**Keeping personal data outside, behind a reference, in every case.** Rejected as the general
-answer: it is right for a large binary, as 0039 says, but for a name or a date of birth it adds a
-second store, its own erasure and a lookup on every read, for data that crypto-shredding already
-covers.
+**Keeping personal data outside, behind a reference, in every case** — Verraes's *Forgettable
+Payloads* (2019). Rejected as the general answer: it is right for a large binary, as 0039 says, but
+for a name or a date of birth it adds a second store, its own erasure and a lookup on every read,
+for data that crypto-shredding already covers.

@@ -14,11 +14,12 @@ configuration sits in every deployment, every environment file and every memory 
 service, beside the key store it protects.
 
 For a package whose purpose is that personal data stays unreadable for years, that is the weak
-point. The literature on envelope encryption — NIST SP 800-57 on key lifetimes, the KMS designs of
-the cloud providers, Google Tink's `KmsEnvelopeAead`, HashiCorp Vault's Transit engine — agrees on
-the shape of the answer: the key-encryption key lives in a key management service and never leaves
-it, it is versioned there, a wrapped key names its version, and rotation re-wraps the stored keys
-without exposing them.
+point. The literature on key management and envelope encryption agrees on the shape of the answer:
+NIST SP 800-57 Part 1 Rev. 5 (Barker, 2020) gives every key a cryptoperiod after which it is
+replaced; AWS KMS (`GenerateDataKey`), Google Tink (`KmsEnvelopeAead`) and the Transit secrets
+engine of HashiCorp Vault, from which OpenBao is forked, keep the key-encryption key in a key
+management service it never leaves, version it there, let a wrapped key name its version, and
+re-wrap stored keys without exposing them.
 
 When this was decided the package had one consumer and no production data, so the stored layout
 could change without a migration.

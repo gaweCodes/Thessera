@@ -35,21 +35,32 @@ application layer.
 - **`IDataSubjectEraser`, `IDataSubjectKeyCheck` and `DataSubjectErasedException` move to
   `GaWeCodes.Thessera.Application.Privacy`.** Their implementations stay in
   `GaWeCodes.Thessera.Gdpr`. The move changes their namespace and assembly, so it is a breaking change
-  and ships as 2.0.0.
+  and ships as 2.0.0. This is Evans's layering — the application layer coordinates, the
+  infrastructure layer supplies technical capabilities (*Domain-Driven Design*, 2003, chapter 4) —
+  and Fowler's *Separated Interface*: the interface lives with the code that uses it, the
+  implementation in a package that code need not reference (*Patterns of Enterprise Application
+  Architecture*, 2002, chapter 18).
 - **`ExceptionToResultBehavior` translates the exception** into `Failure.NotFound` with the code
   `gdpr.data_subject_erased`, carried as `DataSubjectErasedException.FailureCode`. It finds the
   exception also when a store wraps it, through the `InnerException` chain and the inner exceptions
   of an `AggregateException`. `NotFound` fits because what the command needs — the subject — no
   longer exists; the own code lets a caller tell it from an ordinary missing aggregate. The
   failure's message is a fixed text that names no subject, because a failure often reaches a
-  client, and a pseudonymous id is still personal data.
+  client, and a pseudonymous id is still personal data (GDPR, recital 26). An outcome the caller
+  has to handle belongs in the return value, not in an exception (Bloch, *Effective Java*, 3rd ed.,
+  2018, item 69; Cwalina, Abrams, *Framework Design Guidelines*, the chapter on exceptions). Thessera departs from
+  that in where the exception starts: the key store refuses the key below serialization, which
+  cannot return a `Result`, so it throws there and the dispatcher's boundary translates.
 - **`PolicyRunner` does not count that failure.** A command whose failures all carry the code is
-  treated as done; any other failure of the message still fails it, exactly as 0028 decided.
+  treated as done; any other failure of the message still fails it, exactly as 0028 decided. A
+  fault that is not transient is not retried but ends the operation — the *Cancel* strategy of the
+  Retry pattern (Microsoft, Azure Architecture Center, "Retry pattern").
 - **A new state-stored aggregate of an erased subject** is refused like a changed column: its
   first write asks for a key, and the key store refuses it.
 - **Binary personal data is supported.** In an event or a message, a marked `ReadOnlyMemory<byte>`
   carries it without an array property. In a state column it is a `byte[]`: the snapshot copies the
-  array, and a change is detected by comparing content, so a change made inside the array is
+  array — a defensive copy, because an array is mutable (Bloch, *Effective Java*, 3rd ed., 2018,
+  item 50) — and a change is detected by comparing content, so a change made inside the array is
   encrypted at commit. That public array property hits `CA1819`, which is suppressed on the property
   with a `Justification` — in the tests on `CustomerState.Photo` — because the package finds
   personal data through public properties only.
@@ -70,15 +81,17 @@ application layer.
   fails for any other reason in the same message still fails it, and the retry sends the erased
   one again — idempotent, as 0028 already requires.
 - A binary field grows by about 1.8 times, because it is Base64 inside JSON and its ciphertext is
-  Base64 again. Large binaries belong outside, with only a reference marked — the forgettable
-  payload or claim check pattern.
+  Base64 again. Large binaries belong outside, with only a reference marked — the *Claim Check*
+  (Hohpe, Woolf, *Enterprise Integration Patterns*, 2003), or for personal data Verraes's
+  *Forgettable Payloads* ("Eventsourcing Patterns: Forgettable Payloads", 2019).
 - Every consumer that marks a `byte[]` state property meets `CA1819` and suppresses it on that
   property.
 
 ## Alternatives considered
 
 **Type forwarders instead of a major version.** Rejected: a forwarder bridges a move between
-assemblies, not a change of namespace, so source would break regardless.
+assemblies, not a change of namespace, so source would break regardless — and a change that breaks
+the public API raises the major version (Semantic Versioning 2.0.0, item 8).
 
 **A new `FailureCategory` for an erased subject.** Rejected: `FailureCategory` may grow in a minor
 version, but every caller would then need to learn it, while `NotFound` already describes the
