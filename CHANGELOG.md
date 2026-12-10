@@ -64,6 +64,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `alter table public.thessera_processed_commands rename constraint pkey_thessera_processed_commands_command_id to "PK_thessera_processed_commands";`
   if Marten renamed it. See
   [ADR 0045](docs/architecture/0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md).
+- **Breaking:** A `[PersonalData]` property needs a setter — an `init` accessor is enough. The
+  state store no longer writes the decrypted value into the property's backing field by reflection;
+  a host whose marked property has none refuses to start and names the property. See the amendment
+  to [ADR 0038](docs/architecture/0038-personal-data-in-state-columns-is-crypto-shredded.md).
+- A constructor parameter that carries the type and name of a `[PersonalData]` constructor
+  parameter of another entity type, on an entity that maps no encrypted column for it, stops the
+  host with an error naming the collision and both ways out, instead of binding silently and
+  failing later.
 
 ### Fixed
 
@@ -73,6 +81,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Gdpr.OpenBao README no longer asks for `mlock`, which OpenBao removed in 2.0; it asks for a
   host whose swap is disabled or encrypted instead. Its backup advice names what unseals the
   snapshot under both the Shamir seal and an auto-unseal.
+- The data subject whose personal fields are being serialized travels in an async-local scope
+  instead of a thread-static one, so serialization that resumes on another thread, or two
+  serializations interleaving on one thread, no longer encrypts under a missing or foreign subject.
+- Each EF Core model keeps the registry of its `[PersonalData]` constructor parameters inside its
+  own service provider instead of a process-wide one, so two contexts in one host no longer see
+  each other's parameters.
+- An assembly whose types cannot all be loaded fails the Gdpr contract check and the Testing
+  package's convention checks with the missing package reference named, instead of surfacing a bare
+  `ReflectionTypeLoadException`.
 
 ## [2.0.0-rc.2] - 2026-12-09
 
