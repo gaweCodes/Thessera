@@ -125,16 +125,14 @@ internal sealed class PersonalDataProtector(DataSubjectKeys keys) : IPersonalDat
 
     private static EncryptedField? TryReadField(byte[] bytes)
     {
-        try
-        {
-            var reader = new Utf8JsonReader(bytes);
-
-            return !reader.Read() || !EncryptedField.IsAt(reader) ? null : EncryptedField.ReadFrom(ref reader);
-        }
-        catch (JsonException) when (!LooksLikeField(bytes))
+        if (!LooksLikeField(bytes))
         {
             return null;
         }
+
+        var reader = new Utf8JsonReader(bytes);
+
+        return !reader.Read() || !EncryptedField.IsAt(reader) ? null : EncryptedField.ReadFrom(ref reader);
     }
 
     private static bool LooksLikeField(byte[] bytes) =>

@@ -149,27 +149,11 @@ public sealed class DomainEventTypeRegistry
         return current;
     }
 
-    private static IEnumerable<Type> DomainEventTypesIn(Assembly assembly)
-    {
-        Type[] types;
-
-        try
-        {
-            types = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException exception)
-        {
-            throw new InvalidOperationException(
-                $"The types of assembly '{assembly.FullName}' could not be loaded. " +
-                "The most common cause is a missing package reference.",
-                exception);
-        }
-
-        return types.Where(static type =>
+    private static IEnumerable<Type> DomainEventTypesIn(Assembly assembly) =>
+        LoadedTypes.Of(assembly).Where(static type =>
             type is { IsClass: true, IsAbstract: false }
             && !type.IsGenericTypeDefinition
             && typeof(IDomainEvent).IsAssignableFrom(type));
-    }
 
     private void Register(Type domainEventType)
     {

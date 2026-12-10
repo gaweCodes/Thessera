@@ -50,3 +50,21 @@ the thing the developer just typed.
 **Claiming trim support and hoping the common paths survive.** Rejected. The failure is silent —
 discovery finds nothing, the host starts, and the first request fails with a missing-service
 message that points nowhere near the cause.
+
+## Amendment (2026-12-10)
+
+`EnableTrimAnalyzer` stays off, deliberately. The attributes this record introduced are
+consumer-facing: `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]` on a public entry point
+warn the consumer who publishes trimmed or AOT at their call site, whether or not this repository
+runs any analyzer of its own. Turning the analyzer on here would ask the build to prove the
+internal reflection graph trim-correct — it reports dozens of findings in `Core` alone — for the
+very deployment shapes this record rules out, and the only path to a green build would be the
+blanket suppression that [0026](0026-a-relaxed-rule-is-scoped-to-its-cause.md) forbids. The messages
+behind the attributes live per package, because the attributes need compile-time constants and
+[0007](0007-no-internals-visible-to.md) rules out sharing internals; each package's messages
+describe that package's own failure, so the copies are not copies. The helper that wraps
+`Assembly.GetTypes` and turns a `ReflectionTypeLoadException` into the missing-package message is
+the opposite case — identical everywhere — so it lives once, in `src/Shared/LoadedTypes.cs`, and
+each package that scans assemblies compiles it in as a linked source file.
+[0007](0007-no-internals-visible-to.md) still holds:
+every assembly gets its own `internal` copy, and nothing crosses an assembly boundary.

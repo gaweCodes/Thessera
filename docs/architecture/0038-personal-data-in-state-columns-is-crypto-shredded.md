@@ -195,3 +195,32 @@ the table forever, since nothing can encrypt it under a key that no longer exist
 
 **Extending 0031.** Records here are append-only, and this one decides a seam, a mapping and a
 runtime rule of its own.
+
+## Amendment (2026-12-10)
+
+The mapping above said the convention needs no service, so the model stays cacheable. That sentence
+is replaced: the constructor parameters the convention bound used to be collected in a process-wide
+static, which two models building concurrently could cross-contaminate — the "Global Data" smell
+(Fowler, *Refactoring*, 2nd ed.). They now live in a registry that EF Core's internal service
+provider owns, injected into the convention and the parameter binding factory alike. The model stays
+cacheable all the same, because the model cache lives in that very provider: a provider that
+rebuilds the model also refills its registry, and contexts sharing a provider share both.
+
+Two smaller corrections ride along. A marked property must now offer a setter — an `init` accessor
+is enough — and the host refuses to start when it does not; the earlier fallback wrote the decrypted
+value into a compiler-named backing field, an implementation detail no contract guarantees. And the
+binding factory, asked to bind a parameter it recognizes on an entity type that has no matching
+marked property, throws a named `InvalidOperationException` instead of returning a null binding the
+type system was told to ignore — an exception for the exceptional case rather than a corrupt
+sentinel (Framework Design Guidelines on exception throwing).
+
+One limitation of the subject scope is accepted and recorded here. The scope that hands the data
+subject to the JSON converters is ambient — an `AsyncLocal` stack pushed in `OnSerializing` and
+popped in `OnSerialized` — because System.Text.Json converters never see the instance that owns the
+value they write, and Marten, not Thessera, owns the call that serializes, so no `try`/`finally`
+can bracket it. When serialization throws between the two callbacks, System.Text.Json never calls
+`OnSerialized`, and the entry stays on the stack of that async flow. Correctness does not suffer:
+every type with marked properties pushes its own owner before any of its converters reads the
+scope, so a stale entry is never the one a converter sees. The cost is a few object references the
+execution context keeps alive — accepted over wrapping Marten's serializer in a decorator for a
+bounded leak on a path that is already failing.

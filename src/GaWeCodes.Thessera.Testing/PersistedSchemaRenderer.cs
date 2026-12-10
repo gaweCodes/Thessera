@@ -74,29 +74,13 @@ internal static class PersistedSchemaRenderer
         return string.Join('\n', blocks);
     }
 
-    private static IEnumerable<Type> PersistedTypesIn(Assembly assembly)
-    {
-        Type[] types;
-
-        try
-        {
-            types = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException exception)
-        {
-            throw new InvalidOperationException(
-                $"The types of assembly '{assembly.FullName}' could not be loaded. " +
-                "The most common cause is a missing package reference.",
-                exception);
-        }
-
-        return types.Where(static type =>
+    private static IEnumerable<Type> PersistedTypesIn(Assembly assembly) =>
+        LoadedTypes.Of(assembly).Where(static type =>
             type is { IsClass: true, IsAbstract: false }
             && !type.IsGenericTypeDefinition
             && (typeof(IDomainEvent).IsAssignableFrom(type)
                 || typeof(IIntegrationEvent).IsAssignableFrom(type)
                 || AggregateKeyType(type) is not null));
-    }
 
     private static Type? AggregateKeyType(Type type) =>
         Array.Find(

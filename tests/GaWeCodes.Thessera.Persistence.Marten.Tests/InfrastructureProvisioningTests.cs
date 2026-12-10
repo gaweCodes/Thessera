@@ -170,6 +170,28 @@ public sealed class InfrastructureProvisioningTests
         await Check(provider).RunAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task ThePresenceCheck_LetsCancellationPropagate()
+    {
+        using var host = Host.CreateDefaultBuilder()
+            .ConfigureServices(services => services.AddThessera(options =>
+            {
+                options.AddDomainEventsFrom(typeof(FlushProbeStarted).Assembly);
+                options.UseMartenEventStore(ConnectionString);
+            }))
+            .UseWolverine(options => options.Durability.Mode = DurabilityMode.Solo)
+            .Build();
+
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var check = Assert.Single(
+            host.Services.GetServices<IStartupCheck>(),
+            check => check.GetType().Name == "InfrastructurePresenceCheck");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => check.RunAsync(cancellation.Token));
+    }
+
     private static JasperFx.AutoCreate AutoCreateOf(ServiceProvider provider) =>
         ((DocumentStore)provider.GetRequiredService<IDocumentStore>()).Options.AutoCreateSchemaObjects;
 

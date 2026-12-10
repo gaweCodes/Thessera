@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.ReadModels;
@@ -29,6 +30,10 @@ public sealed class PersonalDataBackfillRunner<TContext>(IServiceScopeFactory sc
 
     private static readonly MethodInfo BackfillStateMethod = typeof(PersonalDataBackfillRunner<TContext>)
         .GetMethod(nameof(BackfillStateAsync), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    private static readonly ConcurrentDictionary<
+        Type,
+        Func<PersonalDataBackfillRunner<TContext>, string[], CancellationToken, Task<int>>> Backfillers = new();
 
     /// <summary>
     /// Encrypts every plaintext <c>[PersonalData]</c> column of every aggregate state the context maps.
@@ -64,11 +69,16 @@ public sealed class PersonalDataBackfillRunner<TContext>(IServiceScopeFactory sc
 
         foreach (var state in states)
         {
-            var backfill = (Task<int>)BackfillStateMethod
-                .MakeGenericMethod(state.ClrType)
-                .Invoke(this, [state.FindPrimaryKey()!.Properties.Select(static key => key.Name).ToArray(), cancellationToken])!;
+            var backfill = Backfillers.GetOrAdd(
+                state.ClrType,
+                static type => BackfillStateMethod
+                    .MakeGenericMethod(type)
+                    .CreateDelegate<Func<PersonalDataBackfillRunner<TContext>, string[], CancellationToken, Task<int>>>());
 
-            rewritten += await backfill.ConfigureAwait(false);
+            rewritten += await backfill(
+                this,
+                [.. state.FindPrimaryKey()!.Properties.Select(static key => key.Name)],
+                cancellationToken).ConfigureAwait(false);
         }
 
         return rewritten;

@@ -1,6 +1,6 @@
 [*.cs]
-dotnet_diagnostic.CA1707.severity = None
+dotnet_diagnostic.CA1707.severity = none
 
-dotnet_diagnostic.CA1515.severity = None
+dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1812.severity = none
 dotnet_diagnostic.CA2007.severity = none

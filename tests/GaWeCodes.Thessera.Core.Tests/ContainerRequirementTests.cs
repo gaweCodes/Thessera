@@ -3,19 +3,8 @@ namespace GaWeCodes.Thessera.Tests;
 public sealed class ContainerRequirementTests
 {
     [Fact]
-    public void IsRequiredWhenTheVariableIsSet()
-    {
-        Environment.SetEnvironmentVariable(ContainerRequirement.EnvironmentVariable, "1");
-
-        try
-        {
-            Assert.True(ContainerRequirement.ContainersRequired);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(ContainerRequirement.EnvironmentVariable, null);
-        }
-    }
+    public void IsRequiredWhenTheVariableIsSet() =>
+        Assert.True(ContainerRequirement.IsEnabled("1"));
 
     [Theory]
     [InlineData(null)]
@@ -24,17 +13,6 @@ public sealed class ContainerRequirementTests
     [InlineData("0")]
     [InlineData("false")]
     [InlineData("FALSE")]
-    public void TreatsDisablingValuesAsUnset(string? value)
-    {
-        Environment.SetEnvironmentVariable(ContainerRequirement.EnvironmentVariable, value);
-
-        try
-        {
-            Assert.False(ContainerRequirement.ContainersRequired);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(ContainerRequirement.EnvironmentVariable, null);
-        }
-    }
+    public void TreatsDisablingValuesAsUnset(string? value) =>
+        Assert.False(ContainerRequirement.IsEnabled(value));
 }

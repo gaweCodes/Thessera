@@ -264,6 +264,9 @@ at start.
 - **A `byte[]` property may be marked.** A change made inside the array, without assigning a new
   one, is detected by comparing its content and encrypted at commit like any other change. Its public
   property hits `CA1819`; suppress it on that property with a `Justification`.
+- **A marked property needs a setter.** An `init` accessor is enough — records and `{ get; init; }`
+  properties qualify. The decrypted value is restored through it on load; a get-only property stops
+  the host at start.
 - **A marked column is never used to find a row.** A marked property that is part of a key, an
   index or the concurrency token, that sits in a complex type, or whose owned type is mapped to JSON,
   stops the host at start. A LINQ query over it fails, because it is no longer mapped.

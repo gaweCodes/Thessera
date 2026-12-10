@@ -18,7 +18,6 @@ internal static class PersonalDataColumns
 
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> Marked = new();
     private static readonly ConcurrentDictionary<Type, PropertyInfo?> Subjects = new();
-    private static readonly ConcurrentDictionary<(Type Type, string Name), byte> Parameters = new();
     private static readonly ConditionalWeakTable<object, Snapshot> Snapshots = new();
 
     public static PropertyInfo[] MarkedOn(Type type) => Marked.GetOrAdd(type, static type => Array.FindAll(
@@ -40,14 +39,7 @@ internal static class PersonalDataColumns
         return false;
     }
 
-    public static bool CanAssign(PropertyInfo property) =>
-        property.SetMethod is not null || BackingFieldOf(property) is not null;
-
-    public static void RegisterParameter(Type parameterType, string parameterName) =>
-        Parameters.TryAdd((parameterType, parameterName.ToUpperInvariant()), 0);
-
-    public static bool IsParameter(Type parameterType, string parameterName) =>
-        Parameters.ContainsKey((parameterType, parameterName.ToUpperInvariant()));
+    public static bool CanAssign(PropertyInfo property) => property.SetMethod is not null;
 
     public static bool DeclaresSubject(Type type) => SubjectPropertyOf(type) is not null;
 
@@ -168,21 +160,8 @@ internal static class PersonalDataColumns
             ? before.AsSpan().SequenceEqual(after)
             : Equals(loaded, value);
 
-    private static void Assign(object entity, PropertyInfo property, object? value)
-    {
-        if (property.SetMethod is not null)
-        {
-            property.SetValue(entity, value);
-            return;
-        }
-
-        BackingFieldOf(property)!.SetValue(entity, value);
-    }
-
-    private static FieldInfo? BackingFieldOf(PropertyInfo property) =>
-        property.DeclaringType?.GetField(
-            $"<{property.Name}>k__BackingField",
-            BindingFlags.Instance | BindingFlags.NonPublic);
+    private static void Assign(object entity, PropertyInfo property, object? value) =>
+        property.SetValue(entity, value);
 
     private static PropertyInfo? SubjectPropertyOf(Type type) =>
         Subjects.GetOrAdd(type, static type => Array.Find(

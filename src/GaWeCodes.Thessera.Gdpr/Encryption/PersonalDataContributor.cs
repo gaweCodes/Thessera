@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,6 +12,8 @@ internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSeria
 {
     private static readonly MethodInfo CreateConverterDefinition =
         typeof(PersonalDataContributor).GetMethod(nameof(CreateConverter), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static readonly ConcurrentDictionary<Type, Func<DataSubjectKeys, object?, JsonConverter>> ConverterFactories = new();
 
     public void Apply(JsonSerializerOptions options)
     {
@@ -34,6 +37,8 @@ internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSeria
             return;
         }
 
+        var encrypted = false;
+
         foreach (var property in typeInfo.Properties)
         {
             if (property.AttributeProvider is not MemberInfo member
@@ -43,19 +48,32 @@ internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSeria
                 continue;
             }
 
-            property.CustomConverter = (JsonConverter)CreateConverterDefinition
-                .MakeGenericMethod(property.PropertyType)
-                .Invoke(null, [keys, marking.Fallback])!;
+            property.CustomConverter = ConverterFactories.GetOrAdd(
+                property.PropertyType,
+                static type => CreateConverterDefinition
+                    .MakeGenericMethod(type)
+                    .CreateDelegate<Func<DataSubjectKeys, object?, JsonConverter>>())(keys, marking.Fallback);
 
-            if (property.Get is { } get)
-            {
-                property.Get = instance =>
-                {
-                    var value = get(instance);
-                    SubjectScope.Current = value is null ? null : contract.SubjectOf(instance);
-                    return value;
-                };
-            }
+            encrypted = true;
         }
+
+        if (!encrypted)
+        {
+            return;
+        }
+
+        var onSerializing = typeInfo.OnSerializing;
+        typeInfo.OnSerializing = instance =>
+        {
+            onSerializing?.Invoke(instance);
+            SubjectScope.Enter(contract, instance);
+        };
+
+        var onSerialized = typeInfo.OnSerialized;
+        typeInfo.OnSerialized = instance =>
+        {
+            SubjectScope.Leave();
+            onSerialized?.Invoke(instance);
+        };
     }
 }

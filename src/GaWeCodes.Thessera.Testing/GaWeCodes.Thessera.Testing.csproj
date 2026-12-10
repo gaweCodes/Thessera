@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\LoadedTypes.cs" Link="LoadedTypes.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GaWeCodes.Thessera.Application\GaWeCodes.Thessera.Application.csproj" />
     <ProjectReference Include="..\GaWeCodes.Thessera.Core\GaWeCodes.Thessera.Core.csproj" />
     <ProjectReference Include="..\GaWeCodes.Thessera.Domain\GaWeCodes.Thessera.Domain.csproj" />

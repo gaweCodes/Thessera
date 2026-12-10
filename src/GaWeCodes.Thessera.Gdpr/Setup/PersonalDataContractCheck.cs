@@ -32,7 +32,7 @@ internal sealed class PersonalDataContractCheck(
             .Distinct();
 
         var types = assemblies
-            .SelectMany(static assembly => assembly.GetTypes())
+            .SelectMany(LoadedTypes.Of)
             .Where(static type => !type.IsGenericTypeDefinition && (type.IsClass || type.IsValueType))
             .ToList();
 

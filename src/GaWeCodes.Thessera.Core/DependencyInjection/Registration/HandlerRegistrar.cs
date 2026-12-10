@@ -39,18 +39,7 @@ internal sealed class HandlerRegistrar(IServiceCollection services, PipelineBeha
             return;
         }
 
-        Type[] types;
-        try
-        {
-            types = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException exception)
-        {
-            throw new InvalidOperationException(
-                $"The types of assembly '{assembly.FullName}' could not be loaded. " +
-                "The most common cause is a missing package reference.",
-                exception);
-        }
+        var types = LoadedTypes.Of(assembly);
 
         _scannedAssemblies.Add(assembly);
 

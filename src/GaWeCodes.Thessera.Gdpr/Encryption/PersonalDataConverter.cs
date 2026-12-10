@@ -32,7 +32,7 @@ internal sealed class PersonalDataConverter<T>(DataSubjectKeys keys, object? fal
             return;
         }
 
-        var subjectId = SubjectScope.Current ?? throw new InvalidOperationException(
+        var subjectId = SubjectScope.CurrentSubjectId ?? throw new InvalidOperationException(
             $"A [PersonalData] value of type '{typeof(T)}' is being written without a data subject. The subject's key " +
             "encrypts the value, so the [DataSubject] property of the same object must have a value.");
 

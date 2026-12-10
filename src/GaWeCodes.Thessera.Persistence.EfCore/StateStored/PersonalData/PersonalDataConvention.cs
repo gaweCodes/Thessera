@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 namespace GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 
-internal sealed class PersonalDataConvention : IModelFinalizingConvention
+internal sealed class PersonalDataConvention(PersonalDataParameterRegistry parameters) : IModelFinalizingConvention
 {
     public void ProcessModelFinalizing(
         IConventionModelBuilder modelBuilder,
@@ -78,7 +78,7 @@ internal sealed class PersonalDataConvention : IModelFinalizingConvention
         return parts;
     }
 
-    private static void Replace(IMutableEntityType entityType, bool hasSubject, List<string> offenses)
+    private void Replace(IMutableEntityType entityType, bool hasSubject, List<string> offenses)
     {
         var replaceable = new List<(System.Reflection.PropertyInfo Marked, IMutableProperty Property)>();
 
@@ -126,7 +126,7 @@ internal sealed class PersonalDataConvention : IModelFinalizingConvention
 
             if (!PersonalDataColumns.CanAssign(marked))
             {
-                offenses.Add($"{name} has neither a setter nor a backing field to restore it through");
+                offenses.Add($"{name} has no setter to restore the decrypted value through; an init accessor is enough");
             }
 
             if (offenses.Count == before)
@@ -152,7 +152,7 @@ internal sealed class PersonalDataConvention : IModelFinalizingConvention
                 shadow.SetColumnName(columnName);
             }
 
-            PersonalDataColumns.RegisterParameter(marked.PropertyType, marked.Name);
+            parameters.Register(marked.PropertyType, marked.Name);
         }
     }
 

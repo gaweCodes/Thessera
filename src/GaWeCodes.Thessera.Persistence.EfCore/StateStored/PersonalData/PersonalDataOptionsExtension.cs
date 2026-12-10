@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 
@@ -19,22 +20,27 @@ internal sealed class PersonalDataOptionsExtension : IDbContextOptionsExtension
         builder.AddInterceptors(new PersonalDataMaterializationInterceptor(protector));
     }
 
-    public void ApplyServices(IServiceCollection services) =>
+    public void ApplyServices(IServiceCollection services)
+    {
+        services.TryAddSingleton<PersonalDataParameterRegistry>();
         new EntityFrameworkServicesBuilder(services)
-            .TryAdd<IConventionSetPlugin, ConventionSetPlugin>(static _ => new ConventionSetPlugin())
-            .TryAdd<IParameterBindingFactory, PersonalDataParameterBindingFactory>(static _ => new PersonalDataParameterBindingFactory());
+            .TryAdd<IConventionSetPlugin, ConventionSetPlugin>(static provider =>
+                new ConventionSetPlugin(provider.GetRequiredService<PersonalDataParameterRegistry>()))
+            .TryAdd<IParameterBindingFactory, PersonalDataParameterBindingFactory>(static provider =>
+                new PersonalDataParameterBindingFactory(provider.GetRequiredService<PersonalDataParameterRegistry>()));
+    }
 
     public void Validate(IDbContextOptions options)
     {
     }
 
-    private sealed class ConventionSetPlugin : IConventionSetPlugin
+    private sealed class ConventionSetPlugin(PersonalDataParameterRegistry parameters) : IConventionSetPlugin
     {
         public ConventionSet ModifyConventions(ConventionSet conventionSet)
         {
             ArgumentNullException.ThrowIfNull(conventionSet);
 
-            conventionSet.ModelFinalizingConventions.Insert(0, new PersonalDataConvention());
+            conventionSet.ModelFinalizingConventions.Insert(0, new PersonalDataConvention(parameters));
             return conventionSet;
         }
     }

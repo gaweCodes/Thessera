@@ -46,7 +46,7 @@ public static class AggregateConventions
         ArgumentNullException.ThrowIfNull(assemblies);
 
         var types = assemblies
-            .SelectMany(static assembly => assembly.GetTypes())
+            .SelectMany(LoadedTypes.Of)
             .Where(static type => type is { IsClass: true, IsAbstract: false })
             .ToList();
 

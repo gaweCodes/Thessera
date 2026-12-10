@@ -8,6 +8,7 @@ using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
@@ -438,6 +439,34 @@ public sealed class PersonalDataColumnTests : IDisposable
         Assert.Contains("'CustomerState.Name'", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task StartAsync_PersonalPropertyWithoutASetter_ThrowsAtStartup()
+    {
+        using var host = BuildHost<LockedCustomerContext>(gdpr: true, new ErasureProbe());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(
+            "'LockedCustomerState.Name' has no setter to restore the decrypted value through",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartAsync_AForeignConstructorParameterNamedLikeAPersonalOne_ThrowsAtStartup()
+    {
+        using var host = BuildHost<CustomerContextWithMisnamedBadge>(gdpr: true, new ErasureProbe());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains(
+            "The constructor parameter 'name' of 'GaWeCodes.Thessera.Tests.MisnamedBadge'",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -655,7 +684,11 @@ public sealed class PersonalDataColumnTests : IDisposable
         {
             options
                 .AddDomainEventsFrom(typeof(CustomerRegistered).Assembly)
-                .UsePersistence(new EfCorePersistenceAdapter<TContext>(new SqliteDatabaseDriver(), ConnectionString))
+                .UsePersistence(new EfCorePersistenceAdapter<TContext>(
+                    new SqliteDatabaseDriver(),
+                    ConnectionString,
+                    static context => context.ConfigureWarnings(static warnings =>
+                        warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))))
                     .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
                 .CustomizeWolverine(wolverine =>
                 {

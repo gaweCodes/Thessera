@@ -6,7 +6,7 @@ public static class ContainerRequirement
 
     public static bool ContainersRequired => IsEnabled(Environment.GetEnvironmentVariable(EnvironmentVariable));
 
-    private static bool IsEnabled(string? value) =>
+    public static bool IsEnabled(string? value) =>
         !string.IsNullOrWhiteSpace(value)
         && !string.Equals(value, "0", StringComparison.Ordinal)
         && !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);

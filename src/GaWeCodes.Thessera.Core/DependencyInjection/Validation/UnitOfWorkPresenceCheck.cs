@@ -57,7 +57,7 @@ internal sealed partial class UnitOfWorkPresenceCheck(
 
         foreach (var assembly in assemblies)
         {
-            foreach (var type in assembly.GetTypes())
+            foreach (var type in LoadedTypes.Of(assembly))
             {
                 if (type is { IsClass: true, IsAbstract: false } && !type.IsGenericTypeDefinition && IsCommand(type))
                 {

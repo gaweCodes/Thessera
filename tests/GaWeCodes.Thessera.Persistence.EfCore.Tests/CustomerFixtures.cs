@@ -235,6 +235,24 @@ public sealed record AddressArchiveState(CustomerId Id) : AggregateState<Address
 
     public override AddressArchiveState Apply(IDomainEvent domainEvent) => this;
 }
+
+public sealed record LockedCustomerState([property: DataSubject] CustomerId Id)
+    : AggregateState<LockedCustomerState, CustomerId>
+{
+    [PersonalData]
+    public string? Name { get; }
+
+    public static LockedCustomerState Empty => new(default(CustomerId));
+
+    public override LockedCustomerState Apply(IDomainEvent domainEvent) => this;
+}
+
+public sealed class MisnamedBadge(Guid id, string name)
+{
+    public Guid Id { get; } = id;
+
+    public string Label { get; } = name;
+}
 public sealed class CustomerContext(DbContextOptions<CustomerContext> options) : DbContext(options)
 {
     public DbSet<CustomerState> Customers => Set<CustomerState>();
@@ -335,6 +353,49 @@ public sealed class AddressArchiveContext(DbContextOptions<AddressArchiveContext
 
             entity.OwnsOne(state => state.Address, address =>
                 address.Property(a => a.Street).HasColumnName("address_street"));
+        });
+        modelBuilder.ApplyEntityKeyConversions();
+    }
+}
+
+public sealed class LockedCustomerContext(DbContextOptions<LockedCustomerContext> options) : DbContext(options)
+{
+    public DbSet<LockedCustomerState> Customers => Set<LockedCustomerState>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        modelBuilder.Entity<LockedCustomerState>(entity =>
+        {
+            entity.ToTable("locked_customers");
+            entity.HasKey(state => state.Id);
+            entity.Property(state => state.Id).HasColumnName("id");
+            entity.Property(state => state.Version).HasColumnName("version").IsConcurrencyToken();
+            entity.Property(state => state.Name).HasColumnName("name");
+        });
+        modelBuilder.ApplyEntityKeyConversions();
+    }
+}
+
+public sealed class CustomerContextWithMisnamedBadge(DbContextOptions<CustomerContextWithMisnamedBadge> options)
+    : DbContext(options)
+{
+    public DbSet<CustomerState> Customers => Set<CustomerState>();
+
+    public DbSet<MisnamedBadge> Badges => Set<MisnamedBadge>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        modelBuilder.Entity<CustomerState>(entity => CustomerMapping.Map(entity, nameColumn: true));
+        modelBuilder.Entity<MisnamedBadge>(entity =>
+        {
+            entity.ToTable("badges");
+            entity.HasKey(badge => badge.Id);
+            entity.Property(badge => badge.Id).HasColumnName("id");
+            entity.Property(badge => badge.Label).HasColumnName("label");
         });
         modelBuilder.ApplyEntityKeyConversions();
     }

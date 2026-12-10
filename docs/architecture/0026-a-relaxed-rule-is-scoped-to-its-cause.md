@@ -117,3 +117,17 @@ Rejected: it would defeat the analyzer instead of saying why the code is what it
 **Make MSBuild warnings errors everywhere**, and require an HTTPS remote locally. Rejected:
 SourceLink's warning has no code that could be exempted, so every contributor using an SSH alias
 would get a build that cannot be made green.
+
+## Amendment (2026-12-10)
+
+The member-scoped list gains an entry decided later, in
+[0039](0039-an-erased-data-subject-is-an-expected-failure.md):
+
+- `CA1819` on a state property marked `[PersonalData]` that is a `byte[]`. The GDPR integration
+  finds and encrypts binary personal data through that public array property, so wrapping it, as
+  the rule asks, would remove exactly what the integration reads. The test fixture exercising this
+  carries the same suppression.
+
+One spelling correction rides along: `tests/.editorconfig` wrote two severities as `None` and two
+as `none`. The casing carries no meaning, but the mixed spelling suggested two mechanisms where
+there is one; the file now writes `none` throughout, as this record does.

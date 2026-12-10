@@ -142,7 +142,8 @@ With `GaWeCodes.Thessera.Gdpr` wired, a `[PersonalData]` property of an aggregat
 crypto-shredded under the key of the state's `[DataSubject]`: the adapter maps it as a text column
 holding the encrypted field, encrypts it at commit and decrypts it on load. Map the property and its
 column name as usual; the column has to accept text. An owned type's marked property is encrypted
-under its own `[DataSubject]`, or else under the one of the type holding it. Such a property cannot
+under its own `[DataSubject]`, or else under the one of the type holding it. Such a property needs a
+setter — an `init` accessor is enough — and cannot
 be part of a key, an index or the concurrency token, nor sit in a complex type or an owned type
 mapped to JSON — the host does not start, and the message names every offending property. Without
 the Gdpr package, the column is plaintext. Plaintext written before is encrypted by the aggregate's

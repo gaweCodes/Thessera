@@ -29,7 +29,7 @@ internal sealed class HandlerRegistrationCheck : SynchronousStartupCheck
 
         foreach (var assembly in _scannedAssemblies)
         {
-            foreach (var type in assembly.GetTypes())
+            foreach (var type in LoadedTypes.Of(assembly))
             {
                 if (type is not { IsClass: true, IsAbstract: false } || type.IsGenericTypeDefinition)
                 {

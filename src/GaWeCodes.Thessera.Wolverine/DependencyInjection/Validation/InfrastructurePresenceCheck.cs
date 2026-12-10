@@ -27,7 +27,7 @@ internal sealed class InfrastructurePresenceCheck(
         {
             await messageStore.Admin.AssertStorageExistsAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw new InvalidOperationException(
                 "This host does not provision infrastructure, but Wolverine's message storage is missing or does " +
