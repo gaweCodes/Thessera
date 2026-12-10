@@ -1,3 +1,5 @@
 #nullable enable
 GaWeCodes.Thessera.Persistence.EfCore.StateStored.ProcessedCommandModelBuilderExtensions
 static GaWeCodes.Thessera.Persistence.EfCore.StateStored.ProcessedCommandModelBuilderExtensions.MapThesseraProcessedCommands(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? schema = null) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+GaWeCodes.Thessera.Persistence.EfCore.ReadModels.StateStoredReadModelRebuildRunner<TContext>.RebuildWithoutDowntimeAsync<TAggregate, TKey, TState>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Persistence.EfCore.StateStored.IEfCoreDatabaseDriver.CreateReadModelRebuildGate(string! connectionString) -> GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate?

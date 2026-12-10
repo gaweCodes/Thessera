@@ -1,45 +1,58 @@
 using GaWeCodes.Thessera.Application.DomainEvents;
+using Microsoft.EntityFrameworkCore;
 
 namespace Erasure;
 
 /// <summary>
-/// Keeps <see cref="IPatientReadModelStore"/> current. Every step is idempotent, because a projection
-/// may see the same event again after a retry.
+/// Keeps the <c>patient_list</c> table current. An event the row's <see cref="PatientListRow.Version"/>
+/// already reflects is skipped, so a retried projection - or one parked during a rebuild that already
+/// holds it - changes nothing.
 /// </summary>
-public sealed class PatientProjection(IPatientReadModelStore store)
+public sealed class PatientProjection(PatientListDbContext context)
     : IProjectionHandler<PatientRegistered>,
       IProjectionHandler<ReadingAssigned>,
       IProjectionHandler<PatientErased>
 {
-    public Task HandleAsync(PatientRegistered domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
+    public async Task HandleAsync(PatientRegistered domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
+        ArgumentNullException.ThrowIfNull(metadata);
 
-        if (store.Find(domainEvent.PatientId.Value) is null)
+        if (await context.Patients.AnyAsync(row => row.Id == domainEvent.PatientId.Value, cancellationToken).ConfigureAwait(false))
         {
-            store.Upsert(new PatientView(domainEvent.PatientId.Value, domainEvent.Name, domainEvent.OccurredAt, []));
+            return;
         }
 
-        return Task.CompletedTask;
+        context.Patients.Add(new PatientListRow
+        {
+            Id = domainEvent.PatientId.Value,
+            Name = domainEvent.Name,
+            RegisteredAt = domainEvent.OccurredAt,
+            Version = metadata.Version,
+        });
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public Task HandleAsync(ReadingAssigned domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
+    public async Task HandleAsync(ReadingAssigned domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
+        ArgumentNullException.ThrowIfNull(metadata);
 
-        if (store.Find(domainEvent.PatientId.Value) is { } view && !view.ReadingIds.Contains(domainEvent.ReadingId.Value))
+        var row = await context.Patients.FindAsync([domainEvent.PatientId.Value], cancellationToken).ConfigureAwait(false);
+        if (row is null || row.Version >= metadata.Version)
         {
-            store.Upsert(view with { ReadingIds = [.. view.ReadingIds, domainEvent.ReadingId.Value] });
+            return;
         }
 
-        return Task.CompletedTask;
+        row.ReadingIds = [.. row.ReadingIds, domainEvent.ReadingId.Value];
+        row.Version = metadata.Version;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public Task HandleAsync(PatientErased domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
 
-        store.Remove(domainEvent.PatientId.Value);
-        return Task.CompletedTask;
+        return context.Patients.Where(row => row.Id == domainEvent.PatientId.Value).ExecuteDeleteAsync(cancellationToken);
     }
 }

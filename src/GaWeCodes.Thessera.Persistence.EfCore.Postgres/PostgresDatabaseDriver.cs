@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Persistence.EfCore.StateStored;
 using GaWeCodes.Thessera.Npgsql;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,9 @@ internal sealed class PostgresDatabaseDriver : IEfCoreDatabaseDriver
     }
 
     public bool IsTransientFault(Exception exception) => PostgresTransientFaults.IsTransient(exception);
+
+    public IReadModelRebuildGate CreateReadModelRebuildGate(string connectionString) =>
+        new PostgresReadModelRebuildGate(connectionString);
 
     private static string SchemaNameFor(Type enrollContextType)
     {

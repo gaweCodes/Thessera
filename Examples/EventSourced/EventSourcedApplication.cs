@@ -71,7 +71,8 @@ public sealed class EventSourcedApplication : IAsyncDisposable
         MutateAsync(new DeleteReading(id), cancellationToken);
 
     /// <summary>
-    /// Clears and replays every <see cref="Reading"/> stream into the read model. Called once at
+    /// Replays every <see cref="Reading"/> stream into a shadow of the read model and swaps it in,
+    /// so listing keeps answering from the previous rows while the rebuild runs. Called once at
     /// startup and after every successful mutation; a real system with a larger read model would
     /// instead catch up incrementally or on a schedule, but a full rebuild is cheap enough here to
     /// double as the demonstration of <c>EventSourcedReadModelRebuildRunner</c>.
@@ -79,7 +80,7 @@ public sealed class EventSourcedApplication : IAsyncDisposable
     public Task RebuildReadModelAsync(CancellationToken cancellationToken = default) =>
         _host.Services
             .GetRequiredService<EventSourcedReadModelRebuildRunner>()
-            .RebuildAsync<Reading, ReadingId>(cancellationToken);
+            .RebuildWithoutDowntimeAsync<Reading, ReadingId>(cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

@@ -95,12 +95,16 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog",
         "GaWeCodes.Thessera.Core.Persistence.ITrackedAggregate",
         "GaWeCodes.Thessera.Core.Persistence.PersistenceFailureCodes",
+        "GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate",
+        "GaWeCodes.Thessera.Core.ReadModels.ParkedProjection",
+        "GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim",
         "GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildWriter",
     ];
 
     private static readonly string[] IntendedNpgsqlApi =
     [
         "GaWeCodes.Thessera.Npgsql.PostgresFaultTranslator",
+        "GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate",
         "GaWeCodes.Thessera.Npgsql.PostgresTransientFaults",
     ];
 
@@ -117,6 +121,7 @@ public sealed class PublicSurfaceTests
     private static readonly string[] IntendedEfCorePostgresApi =
     [
         "GaWeCodes.Thessera.EfCoreStateStoreExtensions",
+        "GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable`2",
     ];
 
     private static readonly string[] IntendedMartenApi =
@@ -166,6 +171,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Wolverine.Persistence.IOutboxDurabilityConfigurator",
         "GaWeCodes.Thessera.Core.Persistence.IPersistenceAdapter",
         "GaWeCodes.Thessera.Core.Persistence.IPersistenceFaultTranslator",
+        "GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate",
         "GaWeCodes.Thessera.Core.Startup.IStartupCheck",
         "GaWeCodes.Thessera.Core.Startup.StartupPhase",
         "GaWeCodes.Thessera.Core.Startup.SynchronousStartupCheck",
@@ -185,6 +191,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IIntegrationEventSinkFactory",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IntegrationEventSourceContext",
+        "GaWeCodes.Thessera.Core.ReadModels.ProjectionParking",
         "GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter",
         "GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject",
         "GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler",
@@ -201,6 +208,7 @@ public sealed class PublicSurfaceTests
         "GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IIntegrationEventSinkFactory",
         "GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IntegrationEventSourceContext",
+        "GaWeCodes.Thessera.Core.ReadModels.ProjectionParking",
     ];
 
     private static readonly string[] CodeGenerationTypesInTheWolverineAdapter =

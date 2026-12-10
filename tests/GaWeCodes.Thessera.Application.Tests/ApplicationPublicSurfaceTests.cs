@@ -33,6 +33,7 @@ public sealed class ApplicationPublicSurfaceTests
         "GaWeCodes.Thessera.Application.Privacy.IPseudonymizer",
         "GaWeCodes.Thessera.Application.Privacy.Pseudonym",
         "GaWeCodes.Thessera.Application.ReadModels.IReadModelRebuilder`2",
+        "GaWeCodes.Thessera.Application.ReadModels.IStagedReadModelRebuilder`2",
         "GaWeCodes.Thessera.Application.Results.Failure",
         "GaWeCodes.Thessera.Application.Results.FailureCategory",
         "GaWeCodes.Thessera.Application.Results.Result",

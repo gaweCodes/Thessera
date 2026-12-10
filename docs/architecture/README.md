@@ -95,6 +95,9 @@ What the picture is trying to make obvious:
 - **Projections run behind integration events, on their own queue.** A slow projection cannot hold
   up domain-event delivery, and a dead-lettered projection means a read model that stays wrong until
   it is rebuilt — which is why the dead-letter health check reports *degraded* rather than healthy.
+  A read model with a staged rebuilder is rebuilt beside the live one, while its aggregate's
+  projections are parked and applied after the swap — see
+  [0046](0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md).
 - **A policy reacts to an event with commands, on a queue of its own.** It decides which commands
   follow from an event; each is sent through `ISender` in a scope and a unit of work of its own, so
   a reaction that reaches another aggregate never shares the original transaction. Only the event is
@@ -223,6 +226,10 @@ What the picture is trying to make obvious:
 - [0045 — Each store keeps its processed commands in a table of its own](0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md).
   Why Marten's processed-command table is renamed in every host, so that a host running both stores
   on one database gets a schema EF Core's migrations and Marten's provisioning both accept.
+- [0046 — A read model is rebuilt into a shadow while its projections are parked](0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md).
+  How a read model is rebuilt beside the live one and swapped in without downtime, why the
+  aggregate's projections are parked behind a durable marker meanwhile instead of written twice, and
+  what the EF Core helper refuses to swap.
 
 ### How the repository is kept honest
 

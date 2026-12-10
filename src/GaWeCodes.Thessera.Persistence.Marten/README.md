@@ -126,14 +126,40 @@ await serviceProvider
 The runner is registered for you. It walks the streams of that aggregate, replays each one, and
 hands the rebuilt aggregate to your `IReadModelRebuilder<Reading, ReadingId>` — which you register.
 
-**A rebuild is a maintenance operation, not an online one.** The runner clears the read model first
-and then writes it in batches, so until it finishes, queries see an empty and then a partial model.
-A run that fails or is cancelled leaves it that way; nothing rolls back, and running the rebuild
-again is the way back, since it starts by clearing. Nothing pauses the commands and projections of
-that aggregate meanwhile, so a change made during the run can be missing from the rebuilt model.
-Stop the services that handle them and run the rebuild as a one-off job. Projections still queued
-at that point run after the restart, on the rebuilt model: write the aggregate's version along with
-it, so that their `Version` watermark skips what the rebuild already holds.
+**Clearing and refilling is a maintenance operation, not an online one.** The runner clears the read
+model first and then writes it in batches, so until it finishes, queries see an empty and then a
+partial model. A run that fails or is cancelled leaves it that way; nothing rolls back, and running
+the rebuild again is the way back, since it starts by clearing. Nothing pauses the commands and
+projections of that aggregate meanwhile, so a change made during the run can be missing from the
+rebuilt model. Stop the services that handle them and run the rebuild as a one-off job; projections
+still queued at that point run after the restart, on the rebuilt model, so write the aggregate's
+version along with it and let their `Version` watermark skip what the rebuild already holds. Or
+rebuild without downtime instead.
+
+### 5. Rebuild a read model without downtime
+
+```csharp
+await serviceProvider
+    .GetRequiredService<EventSourcedReadModelRebuildRunner>()
+    .RebuildWithoutDowntimeAsync<Reading, ReadingId>(cancellationToken);
+```
+
+Implement `IStagedReadModelRebuilder<Reading, ReadingId>` instead of `IReadModelRebuilder`:
+`BeginAsync` creates an empty shadow beside the live read model, `RebuildAsync` writes one replayed
+aggregate into it, `SwapAsync` makes it live, and `AbortAsync` discards it. Keep the shadow's state
+in its store, not in fields — the calls of one rebuild reach different instances.
+
+While the rebuild runs, the live read model keeps serving reads, and the projections of that
+aggregate are parked rather than run, on every instance of the host. Once the shadow is swapped in
+they are applied to it in order, so the live model is stale meanwhile, never partial. A run that
+fails discards the shadow and applies the parked projections to the untouched live model; a run that
+crashes is cleaned up the same way by any instance, about two minutes later. Two things are required:
+the read model stores the aggregate's `Version`, and its projection handlers ignore an event that is
+not newer — that is how a parked projection the rebuild already holds is dropped. An aggregate's read
+models are rebuilt either all this way or all by clearing; the runner refuses a mix. The marker and
+the parked projections live in the schema `thessera_rebuilds`, which
+`ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` creates
+([ADR 0046](../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md)).
 
 ## The stream key is a wire format
 
@@ -205,6 +231,9 @@ migrations and `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` i
 - Schema is applied only when `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` was
   selected; a service that did not select it never touches schema, whatever Marten changes are
   pending.
+- The **rebuild tables** in `thessera_rebuilds` exist, when a read model implements
+  `IStagedReadModelRebuilder` — created under `InfrastructureProvisioning.AtStartup`, verified
+  otherwise.
 
 ## Failures you get back as `Result`, not exceptions
 
@@ -235,7 +264,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Persistence.EfCore.Postgres` — **store choice 1**: aggregates as state in PostgreSQL.
 - `GaWeCodes.Thessera.Persistence.Marten` — **store choice 2**: aggregates as an event stream in PostgreSQL.
 - `GaWeCodes.Thessera.Persistence.EfCore` — the database-agnostic half of choice 1; write your own driver here.
-- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
+- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation and the rebuild gate, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
 - `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
 - `GaWeCodes.Thessera.Gdpr.OpenBao` — the master key of `Gdpr` in OpenBao Transit, rotatable there.

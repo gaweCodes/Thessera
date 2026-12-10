@@ -1,3 +1,5 @@
 #nullable enable
 GaWeCodes.Thessera.Wolverine.Persistence.ProcessedCommandRetentionRegistration
 static GaWeCodes.Thessera.Wolverine.Persistence.ProcessedCommandRetentionRegistration.Register(GaWeCodes.Thessera.Core.Persistence.PersistenceRegistrationContext! context) -> void
+*REMOVED*GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler.ProjectionEnvelopeHandler(GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionRunner! projectionRunner, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer! serializer) -> void
+GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler.ProjectionEnvelopeHandler(GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionRunner! projectionRunner, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer! serializer, GaWeCodes.Thessera.Core.ReadModels.ProjectionParking! parking) -> void

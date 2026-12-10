@@ -5,7 +5,7 @@ These examples form an adoption ladder for Thessera.
 - [DomainOnly](DomainOnly/README.md) is a plain console CRUD app with a hand-written domain object and an in-memory dictionary.
 - [DomainApplication](DomainApplication/README.md) keeps the in-memory approach but adopts Thessera's application and domain contracts.
 - [StateStored](StateStored/README.md) moves persistence to PostgreSQL through `GaWeCodes.Thessera.Persistence.EfCore.Postgres`.
-- [EventSourced](EventSourced/README.md) swaps the state store for Marten-backed event sourcing, and retires a stored event version that is upcast when read.
+- [EventSourced](EventSourced/README.md) swaps the state store for Marten-backed event sourcing, retires a stored event version that is upcast when read, and rebuilds its read model without downtime.
 - [StateStoredWithMessaging](StateStoredWithMessaging/README.md) adds RabbitMQ publishing plus a background listener that writes `received-events.log`.
 - [EventSourcedWithMessaging](EventSourcedWithMessaging/README.md) combines Marten event sourcing with the same RabbitMQ round-trip logging.
 
@@ -58,8 +58,15 @@ store: list queries read a small in-memory read model, filled by an
 (`StateStoredReadModelRebuildRunner<TContext>` or `EventSourcedReadModelRebuildRunner`). It is
 rebuilt at startup, after every successful mutation and on demand from the console menu. The two
 MixedPersistence examples rebuild one read model per aggregate, each through its own store's runner.
-The Erasure and ErasureWithMessaging examples rebuild theirs at startup only; from then on their
-projections keep them current, erasures included. CryptoShredding keeps no read model.
+EventSourced rebuilds its read model without downtime instead: an
+`IStagedReadModelRebuilder<TAggregate, TKey>` fills a shadow beside the live rows and swaps it in,
+so a list query never sees a half-built model.
+Erasure rebuilds both of its read models the same way, at startup and on demand: the patient list
+is an EF Core table whose shadow `PostgresShadowTable<TContext, TReadModel>` fills and swaps in,
+and the menu can hold the rebuild before the swap to show the old list still served while the
+projections that arrive meanwhile are parked. ErasureWithMessaging rebuilds its read models at
+startup only; from then on its projections keep them current, erasures included. CryptoShredding
+keeps no read model.
 
 Build tiers 2-6, the MixedPersistence and the Erasure examples only after refreshing the local package feed:
 

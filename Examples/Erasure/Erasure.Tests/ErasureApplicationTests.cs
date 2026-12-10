@@ -106,6 +106,38 @@ public sealed class ErasureApplicationTests(PostgreSqlFixture fixture)
         Assert.DoesNotContain(erasedReading, readings);
     }
 
+    [Fact]
+    public async Task ARebuild_KeepsServingTheOldPatientList_ParksItsProjections_AndAppliesThemAfterTheSwap()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await using var app = await ErasureApplication.StartAsync(fixture.ConnectionString, cancellationToken);
+        var existing = await RegisterAsync(app, "Mary Jackson");
+        var firstReading = await RecordAsync(app, existing, 70);
+        await WaitUntilAsync(async () => (await PatientsAsync(app)).Any(patient => patient.Id == existing && patient.ReadingIds.Contains(firstReading)), "the first reading to reach the patient list");
+
+        var added = Guid.Empty;
+        var secondReading = Guid.Empty;
+        await app.RebuildReadModelsAsync(async _ =>
+        {
+            added = await RegisterAsync(app, "Dorothy Vaughan");
+            secondReading = await RecordAsync(app, existing, 71);
+            await WaitUntilAsync(async () => await app.CountParkedProjectionsAsync(cancellationToken) >= 2, "the patient projections to be parked");
+            await WaitUntilAsync(async () => (await ReadingIdsAsync(app)).Contains(secondReading), "the reading, another aggregate, to be projected right away");
+
+            var stale = await PatientsAsync(app);
+            Assert.DoesNotContain(stale, patient => patient.Id == added);
+            Assert.Equal([firstReading], Assert.Single(stale, patient => patient.Id == existing).ReadingIds);
+        }, cancellationToken);
+
+        Assert.Equal(0, await app.CountParkedProjectionsAsync(cancellationToken));
+        var patients = await PatientsAsync(app);
+        Assert.Contains(patients, patient => patient.Id == added);
+        Assert.Equal([firstReading, secondReading], Assert.Single(patients, patient => patient.Id == existing).ReadingIds);
+        Assert.Contains(secondReading, await ReadingIdsAsync(app));
+    }
+
     private static async Task<Guid> RegisterAsync(ErasureApplication app, string name)
     {
         var registered = await app.RegisterPatientAsync(name, TestContext.Current.CancellationToken);
@@ -120,11 +152,11 @@ public sealed class ErasureApplicationTests(PostgreSqlFixture fixture)
         return recorded.Value.Id;
     }
 
-    private static async Task<IReadOnlyList<Guid>> PatientIdsAsync(ErasureApplication app)
-    {
-        var patients = await app.ListPatientsAsync(TestContext.Current.CancellationToken);
-        return [.. patients.Value.Select(patient => patient.Id)];
-    }
+    private static async Task<IReadOnlyList<PatientView>> PatientsAsync(ErasureApplication app) =>
+        (await app.ListPatientsAsync(TestContext.Current.CancellationToken)).Value;
+
+    private static async Task<IReadOnlyList<Guid>> PatientIdsAsync(ErasureApplication app) =>
+        [.. (await PatientsAsync(app)).Select(patient => patient.Id)];
 
     private static async Task<IReadOnlyList<Guid>> ReadingIdsAsync(ErasureApplication app)
     {

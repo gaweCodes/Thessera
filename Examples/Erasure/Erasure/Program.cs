@@ -7,6 +7,9 @@ var connectionString = Environment.GetEnvironmentVariable("THESSERA_EXAMPLE_POST
 
 await using var app = await ErasureApplication.StartAsync(connectionString);
 
+Task? rebuild = null;
+TaskCompletionSource? swap = null;
+
 while (true)
 {
     Console.WriteLine();
@@ -15,6 +18,9 @@ while (true)
     Console.WriteLine("3) Erase patient");
     Console.WriteLine("4) List patients");
     Console.WriteLine("5) List readings");
+    Console.WriteLine(rebuild is null
+        ? "6) Rebuild read models without downtime, holding before the patient list is swapped in"
+        : "6) Swap the rebuilt patient list in");
     Console.WriteLine("0) Exit");
     Console.Write("Select: ");
 
@@ -55,7 +61,38 @@ while (true)
         case "5":
             Print("ListReadings", await app.ListReadingsAsync());
             break;
+        case "6" when rebuild is null:
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            swap = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = swap.Task;
+            rebuild = app.RebuildReadModelsAsync(_ =>
+            {
+                held.TrySetResult();
+                return release;
+            });
+            await Task.WhenAny(held.Task, rebuild);
+            if (rebuild.IsCompleted)
+            {
+                await rebuild;
+                rebuild = null;
+                break;
+            }
+
+            Console.WriteLine("The patient list's shadow is built. The list stays stale and the patient projections are parked until option 6 swaps the shadow in.");
+            break;
+        case "6":
+            swap!.SetResult();
+            await rebuild;
+            rebuild = null;
+            Console.WriteLine("Swapped in; the parked projections are applied and both read models are rebuilt.");
+            break;
         case "0":
+            swap?.TrySetResult();
+            if (rebuild is not null)
+            {
+                await rebuild;
+            }
+
             return;
         default:
             PrintEnvelope(ResultEnvelope.FromFailure("Menu", "menu.invalid", "Choose one of the listed options."));

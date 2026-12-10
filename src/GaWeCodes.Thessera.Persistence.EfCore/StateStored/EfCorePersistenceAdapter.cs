@@ -1,6 +1,7 @@
 using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Persistence.EfCore.ReadModels;
 using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
@@ -105,6 +106,12 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
         services.TryAddScoped<EfCoreAggregateTracker>();
         services.TryAddSingleton<DomainEventEnvelopeFactory>();
         services.TryAddSingleton<StateStoredReadModelRebuildRunner<TContext>>();
+
+        if (driver.CreateReadModelRebuildGate(connectionString) is { } gate)
+        {
+            services.TryAddSingleton(gate);
+        }
+
         services.TryAddSingleton<PersonalDataBackfillRunner<TContext>>();
 
         if (context.ClaimedAggregates.Count == 0)

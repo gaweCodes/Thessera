@@ -10,3 +10,8 @@ GaWeCodes.Thessera.Application.Privacy.IDataSubjectEraser.EraseAsync(string! sub
 GaWeCodes.Thessera.Application.Privacy.IDataSubjectKeyCheck
 GaWeCodes.Thessera.Application.Privacy.IDataSubjectKeyCheck.HasKeyAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 GaWeCodes.Thessera.Application.Privacy.IDataSubjectKeyCheck.HasKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Application.ReadModels.IStagedReadModelRebuilder<TAggregate, TKey>
+GaWeCodes.Thessera.Application.ReadModels.IStagedReadModelRebuilder<TAggregate, TKey>.AbortAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Application.ReadModels.IStagedReadModelRebuilder<TAggregate, TKey>.BeginAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Application.ReadModels.IStagedReadModelRebuilder<TAggregate, TKey>.RebuildAsync(TAggregate! aggregate, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Application.ReadModels.IStagedReadModelRebuilder<TAggregate, TKey>.SwapAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

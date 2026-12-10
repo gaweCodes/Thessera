@@ -1,4 +1,5 @@
 using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using Microsoft.EntityFrameworkCore;
 using Wolverine;
 using Wolverine.Persistence.Durability;
@@ -10,7 +11,7 @@ namespace GaWeCodes.Thessera.Persistence.EfCore.StateStored;
 /// the outbox lives, which faults are worth retrying, and how to read the ones that are not.
 /// </summary>
 /// <remarks>
-/// Four members are the whole contract. Implement them and you have a state store — the repository,
+/// Four members are the whole contract; the rebuild gate is optional. Implement them and you have a state store — the repository,
 /// the aggregate tracker, the unit of work, the state reconciliation, the model check and the
 /// read-model rebuild runner are already written and database-neutral.
 /// <para>
@@ -75,4 +76,18 @@ public interface IEfCoreDatabaseDriver
     /// PostgreSQL, <c>GaWeCodes.Thessera.Npgsql</c> already provides one.
     /// </value>
     IReadOnlyList<IPersistenceFaultTranslator> FaultTranslators { get; }
+
+    /// <summary>
+    /// Creates the gate that lets read models be rebuilt without downtime on your database.
+    /// </summary>
+    /// <param name="connectionString">The write database's connection string.</param>
+    /// <returns>
+    /// The gate, or <see langword="null"/> if your database offers none; a read model that implements
+    /// <c>IStagedReadModelRebuilder</c> then fails the startup check.
+    /// </returns>
+    /// <remarks>
+    /// Optional, so an existing driver keeps compiling. For PostgreSQL, <c>GaWeCodes.Thessera.Npgsql</c>
+    /// already provides one.
+    /// </remarks>
+    IReadModelRebuildGate? CreateReadModelRebuildGate(string connectionString) => null;
 }

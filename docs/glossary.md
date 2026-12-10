@@ -261,6 +261,21 @@ The shape data is read in, kept separate from the aggregate that is written. It 
 authoritative, and can be thrown away and rebuilt: `IReadModelRebuilder<TAggregate, TKey>` clears
 and refills it, and `ReadModelRebuildWriter` does the writing in batches of 500.
 
+### Staged rebuild, shadow
+
+Rebuilding a read model without downtime: `IStagedReadModelRebuilder<TAggregate, TKey>` writes the
+aggregates into a *shadow* — an empty copy beside the live read model — and swaps it in once
+complete, while the live one keeps serving reads. A failed run discards the shadow and leaves the
+live model whole. The store's runner starts it with `RebuildWithoutDowntimeAsync` — see
+[0046](architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md).
+
+### Parked projection
+
+A projection held back while its aggregate's read models are rebuilt. The rebuild sets a durable
+marker through `IReadModelRebuildGate`; a projection of that aggregate is then stored instead of
+run, and applied in the order it was parked once the shadow is swapped in or discarded. The live
+read model is therefore stale, not wrong, during a rebuild.
+
 ### Domain event metadata
 
 The context that travels with a domain event when it is handled rather than raised:

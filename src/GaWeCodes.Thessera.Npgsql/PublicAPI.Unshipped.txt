@@ -1,1 +1,12 @@
-﻿#nullable enable
+#nullable enable
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.BeginAsync(string! aggregateName, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.ClaimExpiredAsync(System.Collections.Generic.IReadOnlyCollection<string!>! aggregateNames, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim?>!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.DeleteParkedAsync(long sequence, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.EnsureSchemaAsync(bool provision, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.MarkDrainingAsync(string! aggregateName, string! owner, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.PostgresReadModelRebuildGate(string! connectionString) -> void
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.ReadParkedAsync(string! aggregateName, int maxCount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<GaWeCodes.Thessera.Core.ReadModels.ParkedProjection!>!>!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.RenewAsync(string! aggregateName, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.TryCompleteAsync(string! aggregateName, string! owner, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Npgsql.PostgresReadModelRebuildGate.TryParkAsync(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! envelope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!

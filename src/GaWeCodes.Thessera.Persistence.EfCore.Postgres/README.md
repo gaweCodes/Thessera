@@ -21,7 +21,7 @@ context between the two store choices is a change of wiring, not a rewrite of th
 - Your bounded context keeps the **current state** of its aggregates in PostgreSQL and you want
   EF Core for it.
 - You want domain events published reliably, in the same transaction that writes the state.
-- You want the read-model rebuild runner for state-stored contexts.
+- You want the read-model rebuild runner for state-stored contexts, with or without downtime.
 
 ## When you don't
 
@@ -148,14 +148,67 @@ The runner is registered for you. It reads the stored state in batches, rehydrat
 and hands it to your `IReadModelRebuilder<Reading, ReadingId>` — which you register. A state store
 has no history to replay, so a rebuild reconstructs the read model from the current state.
 
-**A rebuild is a maintenance operation, not an online one.** The runner clears the read model first
-and then writes it in batches, so until it finishes, queries see an empty and then a partial model.
-A run that fails or is cancelled leaves it that way; nothing rolls back, and running the rebuild
-again is the way back, since it starts by clearing. Nothing pauses the commands and projections of
-that aggregate meanwhile, so a change made during the run can be missing from the rebuilt model.
-Stop the services that handle them and run the rebuild as a one-off job. Projections still queued
-at that point run after the restart, on the rebuilt model: write the aggregate's version along with
-it, so that their `Version` watermark skips what the rebuild already holds.
+**Clearing and refilling is a maintenance operation, not an online one.** The runner clears the read
+model first and then writes it in batches, so until it finishes, queries see an empty and then a
+partial model. A run that fails or is cancelled leaves it that way; nothing rolls back, and running
+the rebuild again is the way back, since it starts by clearing. Nothing pauses the commands and
+projections of that aggregate meanwhile, so a change made during the run can be missing from the
+rebuilt model. Stop the services that handle them and run the rebuild as a one-off job; projections
+still queued at that point run after the restart, on the rebuilt model, so write the aggregate's
+version along with it and let their `Version` watermark skip what the rebuild already holds. Or
+rebuild without downtime instead.
+
+### 5. Rebuild a read model without downtime
+
+```csharp
+await serviceProvider
+    .GetRequiredService<StateStoredReadModelRebuildRunner<ReadingWriteDbContext>>()
+    .RebuildWithoutDowntimeAsync<Reading, ReadingId, ReadingState>(cancellationToken);
+```
+
+Implement `IStagedReadModelRebuilder<Reading, ReadingId>` instead of `IReadModelRebuilder`:
+`BeginAsync` creates an empty shadow beside the live read model, `RebuildAsync` writes one aggregate
+into it, `SwapAsync` makes it live, and `AbortAsync` discards it. For a read model EF Core maps to a
+table of its own, `PostgresShadowTable<TContext, TReadModel>` does all four:
+
+```csharp
+using GaWeCodes.Thessera.Application.ReadModels;
+using GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels;
+
+public sealed class ReadingListRebuilder(ReadingReadDbContext context)
+    : IStagedReadModelRebuilder<Reading, ReadingId>
+{
+    private readonly PostgresShadowTable<ReadingReadDbContext, ReadingListItem> _table = new(context);
+
+    public Task BeginAsync(CancellationToken cancellationToken) => _table.BeginAsync(cancellationToken);
+
+    public Task RebuildAsync(Reading reading, CancellationToken cancellationToken) =>
+        _table.WriteAsync([ReadingListItem.From(reading)], cancellationToken);
+
+    public Task SwapAsync(CancellationToken cancellationToken) => _table.SwapAsync(cancellationToken);
+
+    public Task AbortAsync(CancellationToken cancellationToken) => _table.AbortAsync(cancellationToken);
+}
+```
+
+The helper creates the shadow `LIKE` the live table, fills it with a binary `COPY` through the
+context's mapping and value converters, and swaps it in one transaction that renames the shadow and
+its indexes to the live names, so the schema your migrations know is unchanged. Readers wait for the
+rename only. It refuses a table that a foreign key or a view involves, a `serial` default, owned or
+complex types, table splitting and shadow properties; such a read model implements the contract
+itself.
+
+While the rebuild runs, the live read model keeps serving reads, and the projections of that
+aggregate are parked rather than run, on every instance of the host. Once the shadow is swapped in
+they are applied to it in order, so the live model is stale meanwhile, never partial. A run that
+fails discards the shadow and applies the parked projections to the untouched live model; a run that
+crashes is cleaned up the same way by any instance, about two minutes later. Two things are required:
+the read model stores the aggregate's `Version`, and its projection handlers ignore an event that is
+not newer — that is how a parked projection the rebuild already holds is dropped. An aggregate's read
+models are rebuilt either all this way or all by clearing; the runner refuses a mix. The marker and
+the parked projections live in the schema `thessera_rebuilds` of the main message store's database,
+which `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` creates
+([ADR 0046](../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md)).
 
 ## Mixing this store with the event store
 
@@ -200,6 +253,9 @@ the shipped PostgreSQL driver already does it for you.
 - The write `DbContext` **maps the processed-command table**, when the host registers a
   domain-event policy.
 - The write `DbContext` is registered with a **scoped** lifetime.
+- The **rebuild tables** in `thessera_rebuilds` exist, when a read model implements
+  `IStagedReadModelRebuilder` — created under `InfrastructureProvisioning.AtStartup`, verified
+  otherwise.
 
 ## Failures you get back as `Result`, not exceptions
 
@@ -231,7 +287,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Persistence.EfCore.Postgres` — **store choice 1**: aggregates as state in PostgreSQL.
 - `GaWeCodes.Thessera.Persistence.Marten` — **store choice 2**: aggregates as an event stream in PostgreSQL.
 - `GaWeCodes.Thessera.Persistence.EfCore` — the database-agnostic half of choice 1; write your own driver here.
-- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
+- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation and the rebuild gate, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
 - `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
 - `GaWeCodes.Thessera.Gdpr.OpenBao` — the master key of `Gdpr` in OpenBao Transit, rotatable there.

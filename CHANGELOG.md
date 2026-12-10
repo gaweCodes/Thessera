@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A read model can be rebuilt without downtime. Its rebuilder implements
+  `IStagedReadModelRebuilder`, which builds the new state into a shadow, swaps it in and drops it;
+  `EventSourcedReadModelRebuildRunner.RebuildWithoutDowntimeAsync` and
+  `StateStoredReadModelRebuildRunner<TContext>.RebuildWithoutDowntimeAsync` drive it. While the
+  shadow is built, the aggregate's projections are parked instead of applied, and the read model
+  stays readable, but stale; after the swap the parked projections are applied in order. A durable
+  marker with a lease lets another instance finish the clean-up of a rebuild whose instance stopped.
+  See
+  [ADR 0046](docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md).
+- `IReadModelRebuildGate` is the seam that holds the marker and the parked projections, and
+  `PostgresReadModelRebuildGate` in `GaWeCodes.Thessera.Npgsql` implements it in the schema
+  `thessera_rebuilds` of the message-store database. Both PostgreSQL stores register it; an
+  EF Core driver of your own returns one from `IEfCoreDatabaseDriver.CreateReadModelRebuildGate`.
+  A host with a staged rebuilder checks or provisions the schema at start, and does not start
+  without a gate.
+- `PostgresShadowTable<TContext, TReadModel>` in `GaWeCodes.Thessera.Persistence.EfCore.Postgres`
+  builds the shadow of an EF Core read-model table from the EF model: it creates the shadow table,
+  writes rows by binary `COPY`, and swaps the tables by renaming them in one transaction.
+- The EventSourced example rebuilds its read model without downtime: its rebuilder fills a shadow
+  beside the live rows and swaps it in.
+- The Erasure example rebuilds both read models without downtime. Its patient list is now an EF Core
+  table rebuilt through `PostgresShadowTable`, and the console menu and a test hold the rebuild
+  before the swap to show the old list still served, the projections parked, and their effect
+  applied after the swap.
+
 ### Changed
 
 - **Breaking:** Marten keeps the commands a domain-event policy sent in

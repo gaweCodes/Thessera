@@ -93,6 +93,14 @@ would give a host that references both a `CS0121` it cannot resolve.
 driver ends up referencing WolverineFx through `GaWeCodes.Thessera.Wolverine`. An outbox has to know
 the message engine; that is a fact about outboxes, not a leak in this seam.
 
+To let a read model be rebuilt without downtime through
+`StateStoredReadModelRebuildRunner<TContext>.RebuildWithoutDowntimeAsync`, also return an
+`IReadModelRebuildGate` from `CreateReadModelRebuildGate`. The member is optional and returns
+`null` by default; a host with an `IStagedReadModelRebuilder` then does not start. The gate holds
+the marker of a running rebuild and the projections it parks, so every instance of the host has to
+reach it — put it in the database of the main message store
+([ADR 0046](../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md)).
+
 ## Mapping aggregates
 
 Whatever the driver, an aggregate state is mapped as a normal EF Core entity, its child collections
@@ -167,7 +175,7 @@ Our packages. Exactly two of them are a choice you make; the rest follow from it
 - `GaWeCodes.Thessera.Persistence.EfCore.Postgres` — **store choice 1**: aggregates as state in PostgreSQL.
 - `GaWeCodes.Thessera.Persistence.Marten` — **store choice 2**: aggregates as an event stream in PostgreSQL.
 - `GaWeCodes.Thessera.Persistence.EfCore` — the database-agnostic half of choice 1; write your own driver here.
-- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation, shared by both choices.
+- `GaWeCodes.Thessera.Npgsql` — PostgreSQL error translation and the rebuild gate, shared by both choices.
 - `GaWeCodes.Thessera.Messaging.RabbitMq` — opt-in transport. Without one, no integration event leaves the service.
 - `GaWeCodes.Thessera.Gdpr` — opt-in crypto-shredding of personal data in events and state columns.
 - `GaWeCodes.Thessera.Gdpr.OpenBao` — the master key of `Gdpr` in OpenBao Transit, rotatable there.

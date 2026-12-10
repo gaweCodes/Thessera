@@ -8,6 +8,7 @@ using GaWeCodes.Thessera.Core.Dispatching;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Messaging.IntegrationEvents;
 using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Core.Time;
 using GaWeCodes.Thessera.Domain;
@@ -152,6 +153,15 @@ internal static class ThesseraComposition
         services.TryAddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();
         services.TryAddScoped<IUnitOfWork, NullUnitOfWork>();
         services.AddSingleton<CommandStoreRouter>();
+
+        var stagedRebuilders = new StagedRebuilderRegistry(services);
+        services.AddSingleton(stagedRebuilders);
+        services.AddSingleton(provider => new ProjectionParking(provider, stagedRebuilders));
+        services.AddHostedService(provider => new ReadModelRebuildRecovery(
+            provider,
+            stagedRebuilders,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ReadModelRebuildRecovery>>()));
     }
 
     private static void RegisterStartupChecks(IServiceCollection services, ThesseraOptions options)
@@ -176,5 +186,9 @@ internal static class ThesseraComposition
             services,
             provider.GetRequiredService<CommandStoreRouter>()));
         services.AddSingleton<IStartupCheck>(new ProcessedCommandLogPresenceCheck(services));
+        services.AddSingleton<IStartupCheck>(provider => new ReadModelRebuildGateCheck(
+            provider,
+            provider.GetRequiredService<StagedRebuilderRegistry>(),
+            options.Wiring.Provisioning));
     }
 }

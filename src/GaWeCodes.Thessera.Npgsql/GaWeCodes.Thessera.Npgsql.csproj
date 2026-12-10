@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>The PostgreSQL error knowledge both Thessera stores share: transient-fault detection, and translation of a unique-constraint violation into a conflict failure instead of an escaping exception. Not a store choice - both store packages already contain it.</Description>
+    <Description>The PostgreSQL knowledge both Thessera stores share: transient-fault detection, translation of a unique-constraint violation into a conflict failure instead of an escaping exception, and the gate that lets a read model be rebuilt without downtime. Not a store choice - both store packages already contain it.</Description>
     <PackageTags>postgres;postgresql;npgsql;readiness-check;health-checks</PackageTags>
   </PropertyGroup>
 

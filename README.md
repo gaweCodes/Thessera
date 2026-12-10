@@ -30,8 +30,8 @@ example, and its limits.
   **store choice 2**: aggregates as an event stream in PostgreSQL.
 - [`GaWeCodes.Thessera.Persistence.EfCore`](src/GaWeCodes.Thessera.Persistence.EfCore) —
   the database-agnostic half of choice 1; write your own driver here.
-- [`GaWeCodes.Thessera.Npgsql`](src/GaWeCodes.Thessera.Npgsql) — PostgreSQL error translation,
-  shared by both choices.
+- [`GaWeCodes.Thessera.Npgsql`](src/GaWeCodes.Thessera.Npgsql) — PostgreSQL error translation and
+  the rebuild gate, shared by both choices.
 - [`GaWeCodes.Thessera.Messaging.RabbitMq`](src/GaWeCodes.Thessera.Messaging.RabbitMq) — opt-in
   transport. Without one, no integration event leaves the service.
 - [`GaWeCodes.Thessera.Gdpr`](src/GaWeCodes.Thessera.Gdpr) — opt-in crypto-shredding: personal

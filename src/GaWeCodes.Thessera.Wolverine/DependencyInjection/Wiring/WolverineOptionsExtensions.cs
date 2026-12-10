@@ -4,6 +4,7 @@ using GaWeCodes.Thessera.Application.IntegrationEvents;
 using GaWeCodes.Thessera.Core.DependencyInjection.Wiring;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Messaging.IntegrationEvents;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Domain.Rules;
 using GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents;
@@ -84,6 +85,7 @@ internal static class WolverineOptionsExtensions
         options.CodeGeneration.AlwaysUseServiceLocationFor<IIntegrationEventPublisher>();
         options.CodeGeneration.AlwaysUseServiceLocationFor<IIntegrationEventSinkFactory>();
         options.CodeGeneration.AlwaysUseServiceLocationFor<ProjectionRunner>();
+        options.CodeGeneration.AlwaysUseServiceLocationFor<ProjectionParking>();
         options.CodeGeneration.AlwaysUseServiceLocationFor<PolicyRunner>();
 
         options.CodeGeneration.AlwaysUseServiceLocationFor<ISender>();

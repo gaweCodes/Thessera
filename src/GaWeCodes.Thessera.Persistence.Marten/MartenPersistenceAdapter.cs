@@ -2,6 +2,7 @@ using GaWeCodes.Thessera.Application.Persistence;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Domain.Aggregates;
 using GaWeCodes.Thessera.Persistence.Marten.ReadModels;
@@ -70,6 +71,8 @@ internal sealed record MartenPersistenceAdapter(string WriteConnectionString) : 
         services.TryAddScoped<MartenAggregateTracker>();
         services.TryAddSingleton<DomainEventEnvelopeFactory>();
         services.TryAddSingleton<EventSourcedReadModelRebuildRunner>();
+        services.RemoveAll<IReadModelRebuildGate>();
+        services.AddSingleton<IReadModelRebuildGate>(new PostgresReadModelRebuildGate(connectionString));
 
         if (context.ClaimedAggregates.Count == 0)
         {

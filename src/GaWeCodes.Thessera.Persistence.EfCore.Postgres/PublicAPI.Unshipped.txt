@@ -1,1 +1,7 @@
-﻿#nullable enable
+#nullable enable
+GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable<TContext, TReadModel>
+GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable<TContext, TReadModel>.AbortAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable<TContext, TReadModel>.BeginAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable<TContext, TReadModel>.PostgresShadowTable(TContext! context) -> void
+GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable<TContext, TReadModel>.SwapAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels.PostgresShadowTable<TContext, TReadModel>.WriteAsync(System.Collections.Generic.IEnumerable<TReadModel!>! rows, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

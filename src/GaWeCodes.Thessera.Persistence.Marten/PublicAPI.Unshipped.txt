@@ -1,1 +1,2 @@
-﻿#nullable enable
+#nullable enable
+GaWeCodes.Thessera.Persistence.Marten.ReadModels.EventSourcedReadModelRebuildRunner.RebuildWithoutDowntimeAsync<TAggregate, TKey>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

@@ -24,6 +24,7 @@ internal sealed class HandlerRegistrar(IServiceCollection services, PipelineBeha
         typeof(IDomainEventPolicy<>),
         typeof(IIntegrationEventMapper<>),
         typeof(IReadModelRebuilder<,>),
+        typeof(IStagedReadModelRebuilder<,>),
     ];
 
     private readonly Dictionary<Type, Type> _singleHandlers = [];

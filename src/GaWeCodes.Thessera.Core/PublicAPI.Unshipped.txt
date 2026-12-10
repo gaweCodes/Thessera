@@ -5,3 +5,44 @@ GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.PurgeAsync(System.DateT
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.Record(System.Guid commandId, System.DateTimeOffset processedAt) -> void
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.RefreshAsync(System.Guid commandId, System.DateTimeOffset processedAt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Core.Persistence.PersistenceRegistrationContext.RegistersDomainEventPolicies.get -> bool
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.BeginAsync(string! aggregateName, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.ClaimExpiredAsync(System.Collections.Generic.IReadOnlyCollection<string!>! aggregateNames, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim?>!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.DeleteParkedAsync(long sequence, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.EnsureSchemaAsync(bool provision, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.MarkDrainingAsync(string! aggregateName, string! owner, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.ReadParkedAsync(string! aggregateName, int maxCount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<GaWeCodes.Thessera.Core.ReadModels.ParkedProjection!>!>!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.RenewAsync(string! aggregateName, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.TryCompleteAsync(string! aggregateName, string! owner, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.TryParkAsync(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! envelope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.<Clone>$() -> GaWeCodes.Thessera.Core.ReadModels.ParkedProjection!
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Deconstruct(out long Sequence, out GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! Envelope) -> void
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Envelope.get -> GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope!
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Envelope.init -> void
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Equals(GaWeCodes.Thessera.Core.ReadModels.ParkedProjection? other) -> bool
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.ParkedProjection(long Sequence, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! Envelope) -> void
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Sequence.get -> long
+GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Sequence.init -> void
+GaWeCodes.Thessera.Core.ReadModels.ProjectionParking
+GaWeCodes.Thessera.Core.ReadModels.ProjectionParking.TryParkAsync(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! envelope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.<Clone>$() -> GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim!
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.AggregateName.get -> string!
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.AggregateName.init -> void
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.Deconstruct(out string! AggregateName, out bool IsDraining) -> void
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.Equals(GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim? other) -> bool
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.IsDraining.get -> bool
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.IsDraining.init -> void
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.ReadModelRebuildClaim(string! AggregateName, bool IsDraining) -> void
+GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildWriter.RebuildWithoutDowntimeAsync<TAggregate, TKey>(System.Collections.Generic.IAsyncEnumerable<TAggregate!>! aggregates, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+override GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.Equals(object? obj) -> bool
+override GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.GetHashCode() -> int
+override GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.ToString() -> string!
+override GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.Equals(object? obj) -> bool
+override GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.GetHashCode() -> int
+override GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.ToString() -> string!
+static GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.operator !=(GaWeCodes.Thessera.Core.ReadModels.ParkedProjection? left, GaWeCodes.Thessera.Core.ReadModels.ParkedProjection? right) -> bool
+static GaWeCodes.Thessera.Core.ReadModels.ParkedProjection.operator ==(GaWeCodes.Thessera.Core.ReadModels.ParkedProjection? left, GaWeCodes.Thessera.Core.ReadModels.ParkedProjection? right) -> bool
+static GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.operator !=(GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim? left, GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim? right) -> bool
+static GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim.operator ==(GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim? left, GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim? right) -> bool

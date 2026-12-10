@@ -3,20 +3,33 @@ using GaWeCodes.Thessera.Application.ReadModels;
 namespace Erasure;
 
 /// <summary>
-/// Refills <see cref="IReadingReadModelStore"/> by replaying the Marten streams at startup. An erased
-/// reading's stream is deleted, so a rebuild can never bring it back.
+/// Replays the Marten streams into a shadow of <see cref="IReadingReadModelStore"/> and swaps it in
+/// once every stream is replayed, so listing keeps answering from the previous rows meanwhile. An
+/// erased reading's stream is deleted, so a rebuild can never bring it back.
 /// </summary>
-public sealed class ReadingReadModelRebuilder(IReadingReadModelStore store) : IReadModelRebuilder<Reading, ReadingId>
+public sealed class ReadingReadModelRebuilder(IReadingReadModelStore store) : IStagedReadModelRebuilder<Reading, ReadingId>
 {
-    public Task ClearAsync(CancellationToken cancellationToken)
+    public Task BeginAsync(CancellationToken cancellationToken)
     {
-        store.Clear();
+        store.BeginShadow();
         return Task.CompletedTask;
     }
 
     public Task RebuildAsync(Reading aggregate, CancellationToken cancellationToken)
     {
-        store.Upsert(ReadingView.From(aggregate));
+        store.UpsertShadow(ReadingView.From(aggregate));
+        return Task.CompletedTask;
+    }
+
+    public Task SwapAsync(CancellationToken cancellationToken)
+    {
+        store.SwapShadow();
+        return Task.CompletedTask;
+    }
+
+    public Task AbortAsync(CancellationToken cancellationToken)
+    {
+        store.DropShadow();
         return Task.CompletedTask;
     }
 }

@@ -29,7 +29,8 @@ public interface IReadModelRebuilder<in TAggregate, TKey>
     /// <remarks>
     /// Called once, before the first batch. The read model is unusable between this call and the end
     /// of the rebuild, and stays so if the rebuild fails, until it is run again. Nothing pauses the
-    /// aggregate's commands and projections meanwhile, so rebuild only while they are stopped.
+    /// aggregate's commands and projections meanwhile, so rebuild only while they are stopped, or
+    /// implement <see cref="IStagedReadModelRebuilder{TAggregate, TKey}"/> instead.
     /// </remarks>
     Task ClearAsync(CancellationToken cancellationToken);
 

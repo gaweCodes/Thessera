@@ -9,11 +9,18 @@ namespace EventSourced;
 /// </summary>
 public sealed class ReadingReadModelStore : IReadingReadModelStore
 {
-    private readonly ConcurrentDictionary<int, ReadingSnapshot> _rows = new();
+    private ConcurrentDictionary<int, ReadingSnapshot> _live = new();
+    private ConcurrentDictionary<int, ReadingSnapshot>? _shadow;
 
-    public void Clear() => _rows.Clear();
+    public void BeginShadow() => Volatile.Write(ref _shadow, new ConcurrentDictionary<int, ReadingSnapshot>());
 
-    public void Upsert(ReadingSnapshot snapshot) => _rows[snapshot.Id] = snapshot;
+    public void UpsertShadow(ReadingSnapshot snapshot) =>
+        (Volatile.Read(ref _shadow) ?? throw new InvalidOperationException("No rebuild has begun."))[snapshot.Id] = snapshot;
 
-    public IReadOnlyCollection<ReadingSnapshot> All() => [.. _rows.Values];
+    public void SwapShadow() =>
+        Volatile.Write(ref _live, Interlocked.Exchange(ref _shadow, null) ?? throw new InvalidOperationException("No rebuild has begun."));
+
+    public void DropShadow() => Volatile.Write(ref _shadow, null);
+
+    public IReadOnlyCollection<ReadingSnapshot> All() => [.. Volatile.Read(ref _live).Values];
 }

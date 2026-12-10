@@ -33,7 +33,8 @@ public sealed class ErasureApplication : IAsyncDisposable
             : connectionString;
 
         var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IPatientReadModelStore, PatientReadModelStore>();
+        builder.Services.AddDbContext<PatientListDbContext>(options => options.UseNpgsql(selectedConnectionString));
+        builder.Services.AddSingleton<PatientListSwapHold>();
         builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
         builder.AddThessera(options => options
             .AddHandlersFrom(typeof(ErasureApplication).Assembly)
@@ -70,7 +71,16 @@ public sealed class ErasureApplication : IAsyncDisposable
                     processed_at timestamp with time zone not null
                 );
                 create index if not exists ix_thessera_processed_commands_processed_at
-                    on thessera_processed_commands (processed_at)
+                    on thessera_processed_commands (processed_at);
+                create table if not exists patient_list (
+                    id uuid primary key,
+                    name text not null,
+                    registered_at timestamp with time zone not null,
+                    reading_ids uuid[] not null,
+                    version bigint not null
+                );
+                create index if not exists ix_patient_list_registered_at
+                    on patient_list (registered_at)
                 """,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -129,19 +139,50 @@ public sealed class ErasureApplication : IAsyncDisposable
     }
 
     /// <summary>
-    /// Clears and refills both read models from the stores. Runs once at startup, because the read
-    /// models live only in memory; after that, the projections keep them current.
+    /// Counts the projections parked while a rebuild runs, waiting to be applied once its shadow is swapped in.
     /// </summary>
-    public async Task RebuildReadModelsAsync(CancellationToken cancellationToken = default)
+    public async Task<int> CountParkedProjectionsAsync(CancellationToken cancellationToken = default)
     {
-        await _host.Services
-            .GetRequiredService<StateStoredReadModelRebuildRunner<ErasureDbContext>>()
-            .RebuildAsync<Patient, PatientId, PatientState>(cancellationToken)
+        using var scope = _host.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ErasureDbContext>();
+        return await context.Database
+            .SqlQuery<int>($"select count(*)::int as \"Value\" from thessera_rebuilds.parked_projections")
+            .SingleAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Rebuilds both read models without downtime: each is built into a shadow and swapped in, while
+    /// the live one keeps answering queries. Runs at startup, because the readings live only in memory,
+    /// and on demand after that.
+    /// </summary>
+    public Task RebuildReadModelsAsync(CancellationToken cancellationToken = default) =>
+        RebuildReadModelsAsync(static _ => Task.CompletedTask, cancellationToken);
+
+    /// <summary>
+    /// Rebuilds both read models without downtime, awaiting <paramref name="beforeThePatientListIsSwapped"/>
+    /// once the patient list's shadow is filled. Until it completes, the list stays stale and the
+    /// patient projections are parked; the readings are rebuilt afterwards.
+    /// </summary>
+    public async Task RebuildReadModelsAsync(Func<CancellationToken, Task> beforeThePatientListIsSwapped, CancellationToken cancellationToken = default)
+    {
+        var hold = _host.Services.GetRequiredService<PatientListSwapHold>();
+        hold.Set(beforeThePatientListIsSwapped);
+        try
+        {
+            await _host.Services
+                .GetRequiredService<StateStoredReadModelRebuildRunner<ErasureDbContext>>()
+                .RebuildWithoutDowntimeAsync<Patient, PatientId, PatientState>(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            hold.Set(null);
+        }
 
         await _host.Services
             .GetRequiredService<EventSourcedReadModelRebuildRunner>()
-            .RebuildAsync<Reading, ReadingId>(cancellationToken)
+            .RebuildWithoutDowntimeAsync<Reading, ReadingId>(cancellationToken)
             .ConfigureAwait(false);
     }
 

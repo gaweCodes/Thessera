@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Core.ReadModels;
@@ -35,7 +36,8 @@ public sealed class EventSourcedReadModelRebuildRunner(IServiceScopeFactory scop
     /// <remarks>
     /// The read model is empty from the moment it is cleared until the rebuild finishes, and a run
     /// that fails leaves it partial until it is run again. Nothing pauses the aggregate's commands
-    /// and projections meanwhile, so run this only while they are stopped. Your
+    /// and projections meanwhile, so run this only while they are stopped, or use
+    /// <see cref="RebuildWithoutDowntimeAsync{TAggregate, TKey}"/>. Your
     /// <c>IReadModelRebuilder</c> for this aggregate has to be registered, and it is what decides
     /// what the rebuilt model looks like.
     /// </remarks>
@@ -45,41 +47,10 @@ public sealed class EventSourcedReadModelRebuildRunner(IServiceScopeFactory scop
     {
         await _writer.ClearAsync<TAggregate, TKey>(cancellationToken).ConfigureAwait(false);
 
-        using var scope = scopeFactory.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<IDocumentStore>();
-        var registry = scope.ServiceProvider.GetRequiredService<DomainEventTypeRegistry>();
-        var session = store.QuerySession();
-
-        await using (session.ConfigureAwait(false))
-        {
-            await RebuildFromStreamsAsync<TAggregate, TKey>(session, registry, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    private async Task RebuildFromStreamsAsync<TAggregate, TKey>(
-        IQuerySession session,
-        DomainEventTypeRegistry registry,
-        CancellationToken cancellationToken)
-        where TAggregate : class, IEventSourcedAggregateRoot<TKey>
-        where TKey : struct, IEntityKey, IEquatable<TKey>
-    {
-        var streamKeys = await StreamKeysAsync<TAggregate>(session, cancellationToken).ConfigureAwait(false);
         var batch = new List<TAggregate>(ReadModelRebuildWriter.BatchSize);
 
-        foreach (var streamKey in streamKeys)
+        await foreach (var aggregate in ReplayStreamsAsync<TAggregate, TKey>(cancellationToken).ConfigureAwait(false))
         {
-            var stream = await session.Events
-                .FetchStreamAsync(streamKey, token: cancellationToken)
-                .ConfigureAwait(false);
-
-            if (stream is not { Count: > 0 })
-            {
-                continue;
-            }
-
-            var aggregate = AggregateFactory.CreateEmpty<TAggregate>();
-            ((IEventSourcedAggregateRoot<TKey>)aggregate)
-                .LoadFromHistory(stream.Select(@event => registry.Upcast((IDomainEvent)@event.Data)));
             batch.Add(aggregate);
 
             if (batch.Count < ReadModelRebuildWriter.BatchSize)
@@ -94,6 +65,66 @@ public sealed class EventSourcedReadModelRebuildRunner(IServiceScopeFactory scop
         if (batch.Count > 0)
         {
             await _writer.WriteAsync<TAggregate, TKey>(batch, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the read models from every stream of this aggregate type beside the live ones, which
+    /// keep serving reads, and swaps them in.
+    /// </summary>
+    /// <typeparam name="TAggregate">The aggregate whose streams are replayed.</typeparam>
+    /// <typeparam name="TKey">The aggregate's typed identity.</typeparam>
+    /// <param name="cancellationToken">Cancels the rebuild.</param>
+    /// <returns>
+    /// A task that completes once the rebuilt read models are live and the projections held back
+    /// meanwhile have been applied to them.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The aggregate's read models are not all registered as <c>IStagedReadModelRebuilder</c>, a
+    /// rebuild of the aggregate is already running, or this run lost its lease.
+    /// </exception>
+    /// <remarks>
+    /// Commands and projections keep running; the aggregate's projections are held back until the
+    /// swap. A run that fails leaves the live read models as they were.
+    /// </remarks>
+    public Task RebuildWithoutDowntimeAsync<TAggregate, TKey>(CancellationToken cancellationToken)
+        where TAggregate : class, IEventSourcedAggregateRoot<TKey>
+        where TKey : struct, IEntityKey, IEquatable<TKey> =>
+        _writer.RebuildWithoutDowntimeAsync<TAggregate, TKey>(
+            ReplayStreamsAsync<TAggregate, TKey>(cancellationToken),
+            cancellationToken);
+
+    private async IAsyncEnumerable<TAggregate> ReplayStreamsAsync<TAggregate, TKey>(
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+        where TAggregate : class, IEventSourcedAggregateRoot<TKey>
+        where TKey : struct, IEntityKey, IEquatable<TKey>
+    {
+        using var scope = scopeFactory.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IDocumentStore>();
+        var registry = scope.ServiceProvider.GetRequiredService<DomainEventTypeRegistry>();
+        var session = store.QuerySession();
+
+        await using (session.ConfigureAwait(false))
+        {
+            var streamKeys = await StreamKeysAsync<TAggregate>(session, cancellationToken).ConfigureAwait(false);
+
+            foreach (var streamKey in streamKeys)
+            {
+                var stream = await session.Events
+                    .FetchStreamAsync(streamKey, token: cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (stream is not { Count: > 0 })
+                {
+                    continue;
+                }
+
+                var aggregate = AggregateFactory.CreateEmpty<TAggregate>();
+                ((IEventSourcedAggregateRoot<TKey>)aggregate)
+                    .LoadFromHistory(stream.Select(@event => registry.Upcast((IDomainEvent)@event.Data)));
+
+                yield return aggregate;
+            }
         }
     }
 

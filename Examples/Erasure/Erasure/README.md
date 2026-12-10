@@ -64,10 +64,32 @@ long has to keep personal data out of every event, which this example does not a
 
 ## Read models
 
-Both list queries read in-memory read models, filled by an `IReadModelRebuilder` and its store's
-rebuild runner once at startup. From then on the projections keep them current, erasures
-included; nothing rebuilds them after a mutation. Because a rebuild reads the stores, a restart
-also shows that nothing of an erased patient survives there.
+The projections keep both read models current, erasures included; nothing rebuilds them after a
+mutation. Because a rebuild reads the stores, a rebuild also shows that nothing of an erased
+patient survives there.
+
+- The patient list is an EF Core table, `patient_list`, with its own `PatientListDbContext`.
+- The reading list stays in memory.
+
+Both are rebuilt without downtime, at startup and from the console menu, by an
+`IStagedReadModelRebuilder` and its store's `RebuildWithoutDowntimeAsync`, as decided in
+[ADR 0046](../../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md). The
+patient rebuilder fills a shadow table through `PostgresShadowTable<PatientListDbContext,
+PatientListRow>` and swaps it in by renaming the tables; the reading rebuilder fills an in-memory
+shadow and swaps the reference.
+
+While a patient rebuild runs, `PatientRegistered` and `ReadingAssigned` are parked by the rebuild
+gate instead of being projected, and the list query keeps serving the old table. Once the shadow
+is swapped in, the parked projections are applied to it before the rebuild returns. Each row keeps
+the version of the last event applied to it, so a parked event the rebuild already covered is
+skipped rather than applied twice. Parking is per aggregate: the reading that `ReadingAssigned`
+leads to is still projected at once, because no reading rebuild is running.
+
+Menu item 6 starts the rebuild and holds it just before the swap. Register a patient or record a
+reading meanwhile: the patient list stays as it was, the reading list does not. Choosing 6 again
+releases the swap, and the patient list then shows everything. The test
+`ARebuild_KeepsServingTheOldPatientList_ParksItsProjections_AndAppliesThemAfterTheSwap` walks the
+same steps.
 
 ## Running it
 
