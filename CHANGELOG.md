@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-rc.3] - 2026-12-10
+
 ### Added
 
 - A read model can be rebuilt without downtime. Its rebuilder implements
@@ -620,7 +622,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.2...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.3...main
+[2.0.0-rc.3]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.2...v2.0.0-rc.3
 [2.0.0-rc.2]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...v2.0.0-rc.1
 [1.0.0]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0-rc.3...v1.0.0
