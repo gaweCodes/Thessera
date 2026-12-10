@@ -89,7 +89,9 @@ Menu item 6 starts the rebuild and holds it just before the swap. Register a pat
 reading meanwhile: the patient list stays as it was, the reading list does not. Choosing 6 again
 releases the swap, and the patient list then shows everything. The test
 `ARebuild_KeepsServingTheOldPatientList_ParksItsProjections_AndAppliesThemAfterTheSwap` walks the
-same steps.
+same steps. The hold is not part of the patient rebuilder, which stays as you would write it:
+`ErasureApplication` registers `SwapHoldingRebuilder`, a decorator, in its place for the
+demonstration.
 
 ## Running it
 

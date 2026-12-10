@@ -116,6 +116,26 @@ public sealed class PostgresReadModelRebuildGateTests(PostgreSqlFixture fixture)
         Assert.True(await gate.TryCompleteAsync(expired, "rescuer", TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task ParkAndComplete_RacingEachOther_NeverLeaveAProjectionParkedBehindNoMarker()
+    {
+        var gate = await ProvisionedGateAsync();
+
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var aggregate = NewAggregateName();
+            await gate.BeginAsync(aggregate, "owner", Lease, TestContext.Current.CancellationToken);
+            var park = Task.Run(() => gate.TryParkAsync(Envelope(aggregate, 2), TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+            var complete = Task.Run(() => gate.TryCompleteAsync(aggregate, "owner", TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+
+            var parked = await park;
+            var completed = await complete;
+
+            Assert.NotEqual(parked, completed);
+            Assert.Equal(parked ? 1 : 0, (await gate.ReadParkedAsync(aggregate, 10, TestContext.Current.CancellationToken)).Count);
+        }
+    }
+
     private static string NewAggregateName() => $"gate-{Guid.NewGuid():N}";
 
     private static DomainEventEnvelope Envelope(string aggregateName, long version) =>

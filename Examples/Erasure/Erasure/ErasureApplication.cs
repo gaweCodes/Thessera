@@ -1,12 +1,16 @@
 using GaWeCodes.Thessera;
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.Persistence;
+using GaWeCodes.Thessera.Application.ReadModels;
 using GaWeCodes.Thessera.Application.Results;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Persistence.EfCore.ReadModels;
 using GaWeCodes.Thessera.Persistence.Marten.ReadModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
 
@@ -34,7 +38,7 @@ public sealed class ErasureApplication : IAsyncDisposable
 
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddDbContext<PatientListDbContext>(options => options.UseNpgsql(selectedConnectionString));
-        builder.Services.AddSingleton<PatientListSwapHold>();
+        builder.Services.AddSingleton<SwapHold>();
         builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
         builder.AddThessera(options => options
             .AddHandlersFrom(typeof(ErasureApplication).Assembly)
@@ -47,6 +51,11 @@ public sealed class ErasureApplication : IAsyncDisposable
                 wolverine.Durability.Mode = DurabilityMode.Solo;
                 wolverine.ApplicationAssembly = typeof(ErasureApplication).Assembly;
             }));
+        builder.Services.AddScoped<PatientReadModelRebuilder>();
+        builder.Services.Replace(ServiceDescriptor.Scoped<IStagedReadModelRebuilder<Patient, PatientId>>(provider =>
+            new SwapHoldingRebuilder<Patient, PatientId>(
+                provider.GetRequiredService<PatientReadModelRebuilder>(),
+                provider.GetRequiredService<SwapHold>())));
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -139,16 +148,16 @@ public sealed class ErasureApplication : IAsyncDisposable
     }
 
     /// <summary>
-    /// Counts the projections parked while a rebuild runs, waiting to be applied once its shadow is swapped in.
+    /// Counts the patient projections parked while a rebuild runs, waiting to be applied once its shadow is swapped in.
     /// </summary>
     public async Task<int> CountParkedProjectionsAsync(CancellationToken cancellationToken = default)
     {
         using var scope = _host.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<ErasureDbContext>();
-        return await context.Database
-            .SqlQuery<int>($"select count(*)::int as \"Value\" from thessera_rebuilds.parked_projections")
-            .SingleAsync(cancellationToken)
+        var parked = await scope.ServiceProvider
+            .GetRequiredService<IReadModelRebuildGate>()
+            .ReadParkedAsync(EntityKeyFormatter.GetAggregateName(typeof(Patient)), int.MaxValue, cancellationToken)
             .ConfigureAwait(false);
+        return parked.Count;
     }
 
     /// <summary>
@@ -166,7 +175,7 @@ public sealed class ErasureApplication : IAsyncDisposable
     /// </summary>
     public async Task RebuildReadModelsAsync(Func<CancellationToken, Task> beforeThePatientListIsSwapped, CancellationToken cancellationToken = default)
     {
-        var hold = _host.Services.GetRequiredService<PatientListSwapHold>();
+        var hold = _host.Services.GetRequiredService<SwapHold>();
         hold.Set(beforeThePatientListIsSwapped);
         try
         {

@@ -1,6 +1,7 @@
 # 0046 — A read model is rebuilt into a shadow while its projections are parked
 
-- **Status:** Accepted
+- **Status:** Superseded by [0048](0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md)
+  for a parked projection that cannot be applied; unchanged otherwise.
 - **Date:** 2026-12-10
 
 ## Context

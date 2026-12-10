@@ -4,6 +4,8 @@ using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain.Aggregates;
 using GaWeCodes.Thessera.Domain.Entities;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GaWeCodes.Thessera.Core.ReadModels;
 
@@ -109,7 +111,8 @@ public sealed class ReadModelRebuildWriter(IServiceScopeFactory scopeFactory)
     /// </exception>
     /// <remarks>
     /// A failed run discards the shadows, applies the held-back projections to the live read models and
-    /// rethrows. A run that crashes is cleaned up the same way by any instance once its lease runs out.
+    /// rethrows. A run that crashes or is cancelled is cleaned up the same way by any instance once its
+    /// lease runs out.
     /// </remarks>
     public async Task RebuildWithoutDowntimeAsync<TAggregate, TKey>(
         IAsyncEnumerable<TAggregate> aggregates,
@@ -120,13 +123,13 @@ public sealed class ReadModelRebuildWriter(IServiceScopeFactory scopeFactory)
         ArgumentNullException.ThrowIfNull(aggregates);
 
         var aggregateName = EntityKeyFormatter.GetAggregateName(typeof(TAggregate));
-        var (gate, timeProvider) = ResolveStagedRebuild<TAggregate, TKey>();
+        var (gate, timeProvider, logger) = ResolveStagedRebuild<TAggregate, TKey>();
         var owner = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
 
         await gate.BeginAsync(aggregateName, owner, ReadModelRebuildLease.Duration, cancellationToken)
             .ConfigureAwait(false);
 
-        var lease = ReadModelRebuildLease.Hold(gate, aggregateName, owner, timeProvider, cancellationToken);
+        var lease = ReadModelRebuildLease.Hold(gate, aggregateName, owner, timeProvider, logger, cancellationToken);
         await using (lease.ConfigureAwait(false))
         {
             try
@@ -161,7 +164,14 @@ public sealed class ReadModelRebuildWriter(IServiceScopeFactory scopeFactory)
                 throw;
             }
 
-            await DrainAsync(gate, lease, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await DrainAsync(gate, lease, lease.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception) when (lease.IsLost)
+            {
+                throw lease.LostException(exception);
+            }
         }
     }
 
@@ -181,7 +191,7 @@ public sealed class ReadModelRebuildWriter(IServiceScopeFactory scopeFactory)
                 $"models implement {typeof(IStagedReadModelRebuilder<,>).Name}, rebuild them without downtime instead.");
     }
 
-    private (IReadModelRebuildGate Gate, TimeProvider TimeProvider) ResolveStagedRebuild<TAggregate, TKey>()
+    private (IReadModelRebuildGate Gate, TimeProvider TimeProvider, ILogger Logger) ResolveStagedRebuild<TAggregate, TKey>()
         where TAggregate : class, IAggregateRoot<TKey>
         where TKey : struct, IEntityKey, IEquatable<TKey>
     {
@@ -209,7 +219,10 @@ public sealed class ReadModelRebuildWriter(IServiceScopeFactory scopeFactory)
             $"No {nameof(IReadModelRebuildGate)} is registered, so no read model can be rebuilt without downtime. " +
             "The store selected for the message store provides one; select a store that does.");
 
-        return (gate, provider.GetService<TimeProvider>() ?? TimeProvider.System);
+        return (
+            gate,
+            provider.GetService<TimeProvider>() ?? TimeProvider.System,
+            (ILogger?)provider.GetService<ILoggerFactory>()?.CreateLogger<ReadModelRebuildWriter>() ?? NullLogger.Instance);
     }
 
     private async Task BuildShadowsAsync<TAggregate, TKey>(
@@ -289,9 +302,9 @@ public sealed class ReadModelRebuildWriter(IServiceScopeFactory scopeFactory)
         {
             await ForEachStagedAsync<TAggregate, TKey>(
                 static (rebuilder, token) => rebuilder.AbortAsync(token),
-                CancellationToken.None).ConfigureAwait(false);
+                lease.LostToken).ConfigureAwait(false);
 
-            await DrainAsync(gate, lease, CancellationToken.None).ConfigureAwait(false);
+            await DrainAsync(gate, lease, lease.LostToken).ConfigureAwait(false);
         }
         catch (Exception cleanUpFailure)
         {

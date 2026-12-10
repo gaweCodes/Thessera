@@ -6,6 +6,8 @@ using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Domain.Events;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace GaWeCodes.Thessera.Tests;
@@ -93,6 +95,112 @@ public sealed class StagedReadModelRebuildTests
     }
 
     [Fact]
+    public async Task Rebuild_WhenTheSwapFails_DiscardsTheShadowAppliesWhatWasParkedAndRethrows()
+    {
+        await using var provider = BuildProvider(withStaged: true);
+        var gate = provider.GetRequiredService<FakeRebuildGate>();
+        var journal = provider.GetRequiredService<RebuildJournal>();
+        var counterId = new CounterId(Guid.NewGuid());
+        journal.FailSwap = true;
+        gate.ParkWhileBuilding(Increment(provider, counterId, version: 2));
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => RebuildAsync(provider, Counter.Create(counterId)));
+
+        Assert.Equal(RebuildJournal.FailureMessage, exception.Message);
+        Assert.Equal(["rebuilder:abort", "projection:2"], journal.Entries.SkipWhile(entry => entry != "rebuilder:abort").Where(entry => !entry.StartsWith("gate:", StringComparison.Ordinal)));
+        Assert.False(gate.HasMarker(CounterName));
+    }
+
+    [Fact]
+    public async Task Rebuild_WhenAParkedProjectionFailsTransientlyAfterTheSwap_RethrowsAndLeavesTheDrainToTheRecovery()
+    {
+        await using var provider = BuildProvider(withStaged: true, withDeadLetters: true);
+        var gate = provider.GetRequiredService<FakeRebuildGate>();
+        var journal = provider.GetRequiredService<RebuildJournal>();
+        journal.ProjectionFailure = static _ => new TimeoutException(RebuildJournal.FailureMessage);
+        gate.ParkWhileBuilding(Increment(provider, new CounterId(Guid.NewGuid()), version: 2));
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => RebuildAsync(provider, Counter.Create(new CounterId(Guid.NewGuid()))));
+
+        Assert.Equal(RebuildJournal.FailureMessage, exception.Message);
+        Assert.Contains("rebuilder:swap", journal.Entries);
+        Assert.DoesNotContain("rebuilder:abort", journal.Entries);
+        Assert.DoesNotContain(journal.Entries, entry => entry.StartsWith("dead-letter:", StringComparison.Ordinal));
+        Assert.True(gate.HasMarker(CounterName));
+        Assert.Single(gate.Parked);
+    }
+
+    [Fact]
+    public async Task Rebuild_WhenAParkedProjectionCannotBeApplied_DeadLettersItAndDrainsTheRest()
+    {
+        await using var provider = BuildProvider(withStaged: true, withDeadLetters: true);
+        var gate = provider.GetRequiredService<FakeRebuildGate>();
+        var journal = provider.GetRequiredService<RebuildJournal>();
+        var counterId = new CounterId(Guid.NewGuid());
+        journal.ProjectionFailure = static version => version == 2 ? new InvalidOperationException(RebuildJournal.FailureMessage) : null;
+        gate.ParkWhileBuilding(Increment(provider, counterId, version: 2), Increment(provider, counterId, version: 3));
+
+        await RebuildAsync(provider, Counter.Create(counterId));
+
+        var afterSwap = journal.Entries.SkipWhile(entry => entry != "rebuilder:swap").Where(entry => !entry.StartsWith("gate:", StringComparison.Ordinal));
+        Assert.Equal(["rebuilder:swap", "dead-letter:2:InvalidOperationException", "projection:3"], afterSwap);
+        Assert.Empty(gate.Parked);
+        Assert.False(gate.HasMarker(CounterName));
+        Assert.Single(
+            provider.GetFakeLogCollector().GetSnapshot(),
+            record => record.Id.Id == 6 && record.Level == LogLevel.Error && record.Exception is InvalidOperationException);
+    }
+
+    [Fact]
+    public async Task Rebuild_WhenAParkedProjectionCannotBeAppliedAndNothingTakesDeadLetters_RethrowsAndKeepsItParked()
+    {
+        await using var provider = BuildProvider(withStaged: true);
+        var gate = provider.GetRequiredService<FakeRebuildGate>();
+        var journal = provider.GetRequiredService<RebuildJournal>();
+        journal.ProjectionFailure = static _ => new InvalidOperationException(RebuildJournal.FailureMessage);
+        gate.ParkWhileBuilding(Increment(provider, new CounterId(Guid.NewGuid()), version: 2));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => RebuildAsync(provider, Counter.Create(new CounterId(Guid.NewGuid()))));
+
+        Assert.Equal(RebuildJournal.FailureMessage, exception.Message);
+        Assert.True(gate.HasMarker(CounterName));
+        Assert.Single(gate.Parked);
+    }
+
+    [Fact]
+    public async Task Rebuild_WhenTheLeaseIsTakenOverWhileDraining_StopsTheDrain()
+    {
+        await using var provider = BuildProvider(withStaged: true);
+        var gate = provider.GetRequiredService<FakeRebuildGate>();
+        var journal = provider.GetRequiredService<RebuildJournal>();
+        journal.BlockProjections = true;
+        gate.ParkWhileBuilding(Increment(provider, new CounterId(Guid.NewGuid()), version: 2));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => RebuildWhileAsync(provider, () => gate.LoseLease = true));
+
+        Assert.Contains("lease", exception.Message, StringComparison.Ordinal);
+        Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);
+        Assert.Contains(provider.GetFakeLogCollector().GetSnapshot(), record => record.Id.Id == 5);
+    }
+
+    [Fact]
+    public async Task Rebuild_WhenTheLeaseCannotBeRenewed_LogsEachFailureAndStopsOnceTheLeaseHasRunOut()
+    {
+        await using var provider = BuildProvider(withStaged: true);
+        var gate = provider.GetRequiredService<FakeRebuildGate>();
+        var journal = provider.GetRequiredService<RebuildJournal>();
+        journal.BlockProjections = true;
+        gate.ParkWhileBuilding(Increment(provider, new CounterId(Guid.NewGuid()), version: 2));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => RebuildWhileAsync(provider, () => gate.FailRenewals = true));
+
+        var records = provider.GetFakeLogCollector().GetSnapshot();
+        Assert.Contains("lease", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(records, record => record.Level == LogLevel.Warning && record.Exception is TimeoutException);
+        Assert.Single(records, record => record.Level == LogLevel.Error && record.Exception is TimeoutException);
+    }
+
+    [Fact]
     public async Task Rebuild_WithAClearedInPlaceRebuilderForTheSameAggregate_RefusesBeforeSettingTheMarker()
     {
         await using var provider = BuildProvider(withStaged: true, withClassic: true);
@@ -171,6 +279,27 @@ public sealed class StagedReadModelRebuildTests
         Assert.False(gate.HasMarker(CounterName));
     }
 
+    [Fact]
+    public async Task Recovery_TakesOverARebuildThatWasAlreadyDraining_WithoutDiscardingTheSwappedReadModels()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        Configure(builder.Services, withStaged: true, withClassic: false, withGate: true);
+        using var host = builder.Build();
+        var gate = host.Services.GetRequiredService<FakeRebuildGate>();
+        var journal = host.Services.GetRequiredService<RebuildJournal>();
+        await gate.BeginAsync(CounterName, "crashed", TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
+        await gate.MarkDrainingAsync(CounterName, "crashed", TestContext.Current.CancellationToken);
+        await gate.TryParkAsync(Increment(host.Services, new CounterId(Guid.NewGuid()), version: 4), TestContext.Current.CancellationToken);
+        gate.ExpireAll();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await gate.Completed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["projection:4"], journal.Entries.Where(entry => !entry.StartsWith("gate:", StringComparison.Ordinal)));
+        Assert.False(gate.HasMarker(CounterName));
+    }
+
     private static DomainEventEnvelope Increment(IServiceProvider provider, CounterId counterId, long version) =>
         provider.GetRequiredService<DomainEventEnvelopeSerializer>().Wrap(
             new CounterIncremented(counterId, 1),
@@ -183,6 +312,22 @@ public sealed class StagedReadModelRebuildTests
     private static Task RebuildAsync(ServiceProvider provider, params Counter[] counters) =>
         new ReadModelRebuildWriter(provider.GetRequiredService<IServiceScopeFactory>())
             .RebuildWithoutDowntimeAsync<Counter, CounterId>(ToAsync(counters), TestContext.Current.CancellationToken);
+
+    private static async Task RebuildWhileAsync(ServiceProvider provider, Action whileDraining)
+    {
+        var time = (FakeTimeProvider)provider.GetRequiredService<TimeProvider>();
+        var rebuild = RebuildAsync(provider, Counter.Create(new CounterId(Guid.NewGuid())));
+        await provider.GetRequiredService<RebuildJournal>().ProjectionEntered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        whileDraining();
+
+        for (var step = 0; step < 100 && !rebuild.IsCompleted; step++)
+        {
+            time.Advance(TimeSpan.FromSeconds(5));
+            await Task.WhenAny(rebuild, Task.Delay(20, TestContext.Current.CancellationToken));
+        }
+
+        await rebuild;
+    }
 
     private static async Task RunStartupChecksAsync(ServiceProvider provider)
     {
@@ -204,16 +349,16 @@ public sealed class StagedReadModelRebuildTests
         }
     }
 
-    private static ServiceProvider BuildProvider(bool withStaged, bool withClassic = false, bool withGate = true)
+    private static ServiceProvider BuildProvider(bool withStaged, bool withClassic = false, bool withGate = true, bool withDeadLetters = false)
     {
         var services = new ServiceCollection();
-        Configure(services, withStaged, withClassic, withGate);
+        Configure(services, withStaged, withClassic, withGate, withDeadLetters);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    private static void Configure(IServiceCollection services, bool withStaged, bool withClassic, bool withGate)
+    private static void Configure(IServiceCollection services, bool withStaged, bool withClassic, bool withGate, bool withDeadLetters = false)
     {
-        services.AddLogging();
+        services.AddLogging(logging => logging.AddFakeLogging());
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(DateTimeOffset.UnixEpoch));
         services.AddSingleton<RebuildJournal>();
         services.AddSingleton<FakeRebuildGate>();
@@ -234,6 +379,11 @@ public sealed class StagedReadModelRebuildTests
             services.AddScoped<IReadModelRebuilder<Counter, CounterId>, ClearedInPlaceRebuilder>();
         }
 
+        if (withDeadLetters)
+        {
+            services.AddScoped<IProjectionDeadLetterChannel, RecordingDeadLetterChannel>();
+        }
+
         services.AddThessera(options => options.AddDomainEventsFrom(typeof(CounterCreated).Assembly));
     }
 
@@ -245,6 +395,14 @@ public sealed class StagedReadModelRebuildTests
         private readonly List<string> _entries = [];
 
         public bool FailRebuild { get; set; }
+
+        public bool FailSwap { get; set; }
+
+        public Func<long, Exception?> ProjectionFailure { get; set; } = static _ => null;
+
+        public bool BlockProjections { get; set; }
+
+        public TaskCompletionSource ProjectionEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public IReadOnlyList<string> Entries
         {
@@ -289,6 +447,11 @@ public sealed class StagedReadModelRebuildTests
 
         public Task SwapAsync(CancellationToken cancellationToken)
         {
+            if (journal.FailSwap)
+            {
+                throw new TimeoutException(RebuildJournal.FailureMessage);
+            }
+
             journal.Record("rebuilder:swap");
             return Task.CompletedTask;
         }
@@ -309,9 +472,28 @@ public sealed class StagedReadModelRebuildTests
 
     private sealed class RecordingCounterProjection(RebuildJournal journal) : IProjectionHandler<CounterIncremented>
     {
-        public Task HandleAsync(CounterIncremented domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
+        public async Task HandleAsync(CounterIncremented domainEvent, DomainEventMetadata metadata, CancellationToken cancellationToken)
         {
+            if (journal.ProjectionFailure(metadata.Version) is { } failure)
+            {
+                throw failure;
+            }
+
+            if (journal.BlockProjections)
+            {
+                journal.ProjectionEntered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
             journal.Record($"projection:{metadata.Version}");
+        }
+    }
+
+    private sealed class RecordingDeadLetterChannel(RebuildJournal journal) : IProjectionDeadLetterChannel
+    {
+        public Task DeadLetterAsync(DomainEventEnvelope envelope, Exception exception, CancellationToken cancellationToken)
+        {
+            journal.Record($"dead-letter:{envelope.Version}:{exception.GetType().Name}");
             return Task.CompletedTask;
         }
     }
@@ -327,6 +509,8 @@ public sealed class StagedReadModelRebuildTests
         private long _sequence;
 
         public bool LoseLease { get; set; }
+
+        public bool FailRenewals { get; set; }
 
         public Task Completed => _completed.Task;
 
@@ -396,6 +580,11 @@ public sealed class StagedReadModelRebuildTests
         public Task<bool> RenewAsync(string aggregateName, string owner, TimeSpan lease, CancellationToken cancellationToken)
         {
             journal.Record("gate:renew");
+
+            if (FailRenewals)
+            {
+                throw new TimeoutException("The database did not answer.");
+            }
 
             lock (_gate)
             {

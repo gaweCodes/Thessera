@@ -97,7 +97,9 @@ What the picture is trying to make obvious:
   it is rebuilt — which is why the dead-letter health check reports *degraded* rather than healthy.
   A read model with a staged rebuilder is rebuilt beside the live one, while its aggregate's
   projections are parked and applied after the swap — see
-  [0046](0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md).
+  [0046](0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md). A parked
+  projection that cannot be applied is dead-lettered like a live one instead of blocking the rest —
+  see [0048](0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md).
 - **A policy reacts to an event with commands, on a queue of its own.** It decides which commands
   follow from an event; each is sent through `ISender` in a scope and a unit of work of its own, so
   a reaction that reaches another aggregate never shares the original transaction. Only the event is
@@ -230,6 +232,14 @@ What the picture is trying to make obvious:
   How a read model is rebuilt beside the live one and swapped in without downtime, why the
   aggregate's projections are parked behind a durable marker meanwhile instead of written twice, and
   what the EF Core helper refuses to swap.
+- [0047 — A swapped shadow table keeps what the live table carried](0047-a-swapped-shadow-table-keeps-what-the-live-table-carried.md).
+  Which properties of the live table the swapped-in shadow carries over and which the helper
+  refuses, why generated columns are left to the database, why drift during the rebuild fails the
+  swap, and how a rebuild gives up a lease it can no longer renew.
+- [0048 — A held-back projection that cannot be applied is dead-lettered](0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md).
+  Why a parked projection that fails for a reason other than a transient fault is moved to the
+  dead-letter storage instead of stopping the drain, and why the drain, unlike the live path, does
+  not retry it in process first.
 
 ### How the repository is kept honest
 

@@ -26,13 +26,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without a gate.
 - `PostgresShadowTable<TContext, TReadModel>` in `GaWeCodes.Thessera.Persistence.EfCore.Postgres`
   builds the shadow of an EF Core read-model table from the EF model: it creates the shadow table,
-  writes rows by binary `COPY`, and swaps the tables by renaming them in one transaction.
+  writes rows by binary `COPY`, and swaps the tables by renaming them in one transaction. The
+  swapped-in table keeps the live table's owner, privileges, comment, storage parameters, replica
+  identity and unlogged persistence; a column the database generates is left to the database for a
+  row holding its sentinel; a table whose structure or indexes changed during the rebuild is not
+  swapped in; and a table with partitioning or inheritance, row-level security, triggers, rules,
+  column privileges or a publication is refused before the rebuild starts. A rebuild logs each
+  failed lease renewal and stops, the drain included, once its lease has run out or been taken over.
+  See [ADR 0047](docs/architecture/0047-a-swapped-shadow-table-keeps-what-the-live-table-carried.md).
+- A parked projection that fails after the swap for a reason other than a transient fault is
+  dead-lettered and the drain goes on, instead of keeping the aggregate's read models stale until
+  the projection is fixed. `IProjectionDeadLetterChannel` in `GaWeCodes.Thessera.Core` is the seam;
+  the Wolverine runtime registers one that moves the projection to Wolverine's dead-letter storage
+  under the event's id, where it can be replayed like a dead-lettered live projection. A host
+  without a channel keeps stopping the drain. See
+  [ADR 0048](docs/architecture/0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md).
 - The EventSourced example rebuilds its read model without downtime: its rebuilder fills a shadow
   beside the live rows and swaps it in.
 - The Erasure example rebuilds both read models without downtime. Its patient list is now an EF Core
   table rebuilt through `PostgresShadowTable`, and the console menu and a test hold the rebuild
   before the swap to show the old list still served, the projections parked, and their effect
-  applied after the swap.
+  applied after the swap. The hold is a decorator around any staged rebuilder, so the example's
+  rebuilders stay free of it.
 
 ### Changed
 

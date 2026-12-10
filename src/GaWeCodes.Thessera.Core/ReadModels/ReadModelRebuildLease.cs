@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
+
 namespace GaWeCodes.Thessera.Core.ReadModels;
 
-internal sealed class ReadModelRebuildLease : IAsyncDisposable
+internal sealed partial class ReadModelRebuildLease : IAsyncDisposable
 {
     public static readonly TimeSpan Duration = TimeSpan.FromMinutes(2);
 
@@ -8,6 +10,8 @@ internal sealed class ReadModelRebuildLease : IAsyncDisposable
 
     private readonly IReadModelRebuildGate _gate;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger _logger;
+    private readonly CancellationTokenSource _lost = new();
     private readonly CancellationTokenSource _work;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _renewal;
@@ -18,13 +22,15 @@ internal sealed class ReadModelRebuildLease : IAsyncDisposable
         string aggregateName,
         string owner,
         TimeProvider timeProvider,
+        ILogger logger,
         CancellationToken cancellationToken)
     {
         _gate = gate;
         AggregateName = aggregateName;
         Owner = owner;
         _timeProvider = timeProvider;
-        _work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _logger = logger;
+        _work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lost.Token);
         _renewal = Task.Run(RenewUntilStoppedAsync, CancellationToken.None);
     }
 
@@ -36,13 +42,16 @@ internal sealed class ReadModelRebuildLease : IAsyncDisposable
 
     public CancellationToken Token => _work.Token;
 
+    public CancellationToken LostToken => _lost.Token;
+
     public static ReadModelRebuildLease Hold(
         IReadModelRebuildGate gate,
         string aggregateName,
         string owner,
         TimeProvider timeProvider,
+        ILogger logger,
         CancellationToken cancellationToken) =>
-        new(gate, aggregateName, owner, timeProvider, cancellationToken);
+        new(gate, aggregateName, owner, timeProvider, logger, cancellationToken);
 
     public async Task EnsureHeldAsync(CancellationToken cancellationToken)
     {
@@ -56,7 +65,7 @@ internal sealed class ReadModelRebuildLease : IAsyncDisposable
     public void MarkLost()
     {
         _isLost = true;
-        _work.Cancel();
+        _lost.Cancel();
     }
 
     public InvalidOperationException LostException(Exception? innerException) => new(
@@ -71,10 +80,13 @@ internal sealed class ReadModelRebuildLease : IAsyncDisposable
         await _renewal.ConfigureAwait(false);
         _stop.Dispose();
         _work.Dispose();
+        _lost.Dispose();
     }
 
     private async Task RenewUntilStoppedAsync()
     {
+        var renewedAt = _timeProvider.GetUtcNow();
+
         while (!_stop.IsCancellationRequested)
         {
             try
@@ -83,18 +95,51 @@ internal sealed class ReadModelRebuildLease : IAsyncDisposable
 
                 if (!await _gate.RenewAsync(AggregateName, Owner, Duration, _stop.Token).ConfigureAwait(false))
                 {
+                    LogLeaseTakenOver(_logger, AggregateName);
                     MarkLost();
                     return;
                 }
+
+                renewedAt = _timeProvider.GetUtcNow();
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {
                 return;
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !_stop.IsCancellationRequested)
             {
-                continue;
+                if (_stop.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                if (_timeProvider.GetUtcNow() - renewedAt >= Duration)
+                {
+                    LogLeaseExpired(_logger, AggregateName, exception);
+                    MarkLost();
+                    return;
+                }
+
+                LogRenewalFailed(_logger, AggregateName, exception);
             }
         }
     }
+
+    [LoggerMessage(
+        EventId = 3,
+        Level = LogLevel.Warning,
+        Message = "Renewing the lease of the read-model rebuild of '{AggregateName}' failed; the next renewal tries again.")]
+    private static partial void LogRenewalFailed(ILogger logger, string aggregateName, Exception exception);
+
+    [LoggerMessage(
+        EventId = 4,
+        Level = LogLevel.Error,
+        Message = "The lease of the read-model rebuild of '{AggregateName}' ran out because it could not be renewed; the run stops and another instance takes over its clean-up.")]
+    private static partial void LogLeaseExpired(ILogger logger, string aggregateName, Exception exception);
+
+    [LoggerMessage(
+        EventId = 5,
+        Level = LogLevel.Warning,
+        Message = "The lease of the read-model rebuild of '{AggregateName}' was taken over by another instance; the run stops.")]
+    private static partial void LogLeaseTakenOver(ILogger logger, string aggregateName);
 }

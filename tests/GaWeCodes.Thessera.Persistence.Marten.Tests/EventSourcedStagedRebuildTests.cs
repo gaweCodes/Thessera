@@ -9,6 +9,7 @@ using GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
+using Wolverine.Persistence.Durability;
 
 namespace GaWeCodes.Thessera.Tests;
 
@@ -72,6 +73,41 @@ public sealed class EventSourcedStagedRebuildTests(PostgreSqlFixture fixture)
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task HeldBackProjectionThatCannotBeApplied_IsDeadLettered_AndLandsOnceReplayed()
+    {
+        Assert.SkipUnless(fixture.Available, fixture.SkipReason);
+
+        using var host = await StartHostAsync();
+        var board = host.Services.GetRequiredService<ProbeBoard>();
+        var id = Guid.NewGuid();
+        await SendAsync(host, new StartRebuildProbe(id));
+        await WaitUntilAsync(() => Task.FromResult(board.Find(id) is not null));
+        var renameEventId = Guid.Empty;
+        board.FailRenames = true;
+
+        board.DuringRebuild(async () =>
+        {
+            await SendAsync(host, new RenameRebuildProbe(id, "renamed"));
+            await WaitUntilParkedAsync(host);
+            renameEventId = Assert.Single(await ParkedAsync(host)).Envelope.EventId;
+        });
+
+        await RunRebuildAsync(host);
+
+        var deadLetters = host.Services.GetRequiredService<IMessageStore>().DeadLetters;
+        var deadLetter = await deadLetters.DeadLetterEnvelopeByIdAsync(renameEventId);
+        Assert.NotNull(deadLetter);
+        Assert.Equal(typeof(InvalidOperationException).FullName, deadLetter.ExceptionType);
+        Assert.Equal((string.Empty, 1L), board.Find(id));
+        Assert.Empty(await ParkedAsync(host));
+
+        board.FailRenames = false;
+        await deadLetters.MarkDeadLetterEnvelopesAsReplayableAsync([renameEventId]);
+        await WaitUntilAsync(() => Task.FromResult(board.Find(id) == ("renamed", 2L)));
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
     private static Task RunRebuildAsync(IHost host) =>
         host.Services.GetRequiredService<EventSourcedReadModelRebuildRunner>()
             .RebuildWithoutDowntimeAsync<RebuildProbe, RebuildProbeId>(TestContext.Current.CancellationToken);
@@ -146,6 +182,8 @@ public sealed class ProbeBoard
             }
         }
     }
+
+    public bool FailRenames { get; set; }
 
     public void DuringRebuild(Func<Task> action) => _duringRebuild = action;
 
@@ -222,6 +260,11 @@ public sealed class ProbeBoardProjection(ProbeBoard board)
     {
         ArgumentNullException.ThrowIfNull(domainEvent);
         ArgumentNullException.ThrowIfNull(metadata);
+
+        if (board.FailRenames)
+        {
+            throw new InvalidOperationException("The rename cannot be projected.");
+        }
 
         board.Project(domainEvent.ProbeId.Value, domainEvent.Name, metadata.Version);
         return Task.CompletedTask;

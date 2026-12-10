@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels;
 
@@ -19,9 +20,12 @@ namespace GaWeCodes.Thessera.Persistence.EfCore.Postgres.ReadModels;
 /// <para>
 /// The shadow is created <c>LIKE</c> the live table, including its defaults, constraints and
 /// indexes, and the swap restores the original index names, so the schema the migrations know is
-/// unchanged. The read model has to be the only entity of its table, without owned or complex
-/// types, and no foreign key or view may involve the table; <see cref="BeginAsync"/> refuses it
-/// otherwise.
+/// unchanged. The swap also carries over the owner, the privileges, the comment, the storage
+/// parameters and the replica identity of the live table. The read model has to be the only entity
+/// of its table, without owned or complex types; <see cref="BeginAsync"/> refuses a table that a
+/// foreign key or view involves, or that has triggers, rules, row-level security, column
+/// privileges, publication membership by name, partitions or inheritance, since the shadow could
+/// not carry them over.
 /// </para>
 /// </remarks>
 public sealed class PostgresShadowTable<TContext, TReadModel>
@@ -78,8 +82,8 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes once the empty shadow exists.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The live table does not exist, a foreign key or view involves it, or it has a serial column
-    /// whose sequence the shadow would share.
+    /// The live table does not exist, has a serial column whose sequence the shadow would share, or
+    /// has anything else the shadow could not carry over.
     /// </exception>
     public async Task BeginAsync(CancellationToken cancellationToken)
     {
@@ -116,8 +120,37 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
             throw Unsupported($"is mapped to {_live}, which has a serial column; a copy would share its sequence, so use an identity column");
         }
 
-        var create = "DROP TABLE IF EXISTS " + _shadow + "; CREATE TABLE " + _shadow + " (LIKE " + _live + " INCLUDING ALL)";
-        await _context.Database.ExecuteSqlRawAsync(create, cancellationToken).ConfigureAwait(false);
+        var refusal = await _context.Database.SqlQuery<string>(
+            $"""
+            SELECT CASE
+                WHEN c.relkind = 'p' OR EXISTS (SELECT 1 FROM pg_inherits WHERE inhrelid = c.oid OR inhparent = c.oid)
+                    THEN 'is partitioned or takes part in table inheritance'
+                WHEN c.relrowsecurity OR EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = c.oid)
+                    THEN 'has row-level security'
+                WHEN EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = c.oid AND NOT tgisinternal)
+                    THEN 'has triggers'
+                WHEN EXISTS (SELECT 1 FROM pg_rewrite WHERE ev_class = c.oid)
+                    THEN 'has rules'
+                WHEN EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = c.oid AND attacl IS NOT NULL AND NOT attisdropped)
+                    THEN 'has column privileges'
+                WHEN EXISTS (SELECT 1 FROM pg_publication_rel WHERE prrelid = c.oid)
+                    THEN 'is named by a publication'
+                ELSE ''
+            END AS "Value"
+            FROM pg_class c WHERE c.oid = to_regclass({live})
+            """).SingleAsync(cancellationToken).ConfigureAwait(false);
+
+        if (refusal.Length > 0)
+        {
+            throw Unsupported($"is mapped to {_live}, which {refusal}; the shadow that replaces it would not carry that over");
+        }
+
+        var unlogged = await ScalarAsync(_context.Database.SqlQuery<bool>(
+            $"SELECT relpersistence = 'u' AS \"Value\" FROM pg_class WHERE oid = to_regclass({live})"), cancellationToken).ConfigureAwait(false);
+
+        var create = "DROP TABLE IF EXISTS " + _shadow + "; CREATE " + (unlogged ? "UNLOGGED " : string.Empty) +
+            "TABLE " + _shadow + " (LIKE " + _live + " INCLUDING ALL)";
+        await ExecuteAsync(create, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -129,32 +162,29 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
     /// <exception cref="ArgumentNullException"><paramref name="rows"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The values are read through the entity's mapping, value converters included, and written with
-    /// a binary <c>COPY</c>; the context tracks none of them.
+    /// a binary <c>COPY</c>; the context tracks none of them. As in <c>SaveChanges</c>, a column the
+    /// database generates on insert — through a default or an identity — is left to the database
+    /// when the row holds the property's sentinel value.
     /// </remarks>
     public async Task WriteAsync(IEnumerable<TReadModel> rows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        var copy = "COPY " + _shadow + " (" + string.Join(", ", _columns.Select(static column => Quote(column.Name))) + ") FROM STDIN (FORMAT BINARY)";
-
         await _context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var connection = (NpgsqlConnection)_context.Database.GetDbConnection();
-            var importer = await connection.BeginBinaryImportAsync(copy, cancellationToken).ConfigureAwait(false);
-            await using (importer.ConfigureAwait(false))
+
+            if (!_columns.Any(static column => column.IsStoreGenerated))
             {
-                foreach (var row in rows)
-                {
-                    await importer.StartRowAsync(cancellationToken).ConfigureAwait(false);
+                await CopyAsync(connection, _columns, rows, cancellationToken).ConfigureAwait(false);
+                return;
+            }
 
-                    foreach (var column in _columns)
-                    {
-                        await column.WriteAsync(importer, row, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-
-                await importer.CompleteAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var group in rows.GroupBy(row => string.Concat(_columns.Select(column => column.IsLeftToTheDatabase(row) ? '1' : '0')), StringComparer.Ordinal))
+            {
+                var columns = _columns.Where(column => !column.IsLeftToTheDatabase(group.First())).ToArray();
+                await CopyAsync(connection, columns, group, cancellationToken).ConfigureAwait(false);
             }
         }
         finally
@@ -168,10 +198,12 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
     /// </summary>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes once the shadow is the live table.</returns>
-    /// <exception cref="InvalidOperationException">The shadow's indexes no longer match the live table's.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The shadow's columns, check constraints or indexes no longer match the live table's.
+    /// </exception>
     /// <remarks>
     /// Readers of the table wait only for the renames. Identity columns continue after the highest
-    /// value copied.
+    /// value copied. The privileges are granted anew by the owner, whoever granted them before.
     /// </remarks>
     public Task SwapAsync(CancellationToken cancellationToken) =>
         _context.Database.CreateExecutionStrategy().ExecuteAsync(
@@ -190,24 +222,54 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>A task that completes once no shadow is left.</returns>
     public Task AbortAsync(CancellationToken cancellationToken) =>
-        _context.Database.ExecuteSqlRawAsync(_dropShadow, cancellationToken);
+        ExecuteAsync(_dropShadow, cancellationToken);
+
+    private async Task CopyAsync(
+        NpgsqlConnection connection,
+        ShadowColumn[] columns,
+        IEnumerable<TReadModel> rows,
+        CancellationToken cancellationToken)
+    {
+        var copy = "COPY " + _shadow + " (" + string.Join(", ", columns.Select(static column => Quote(column.Name))) + ") FROM STDIN (FORMAT BINARY)";
+        var importer = await connection.BeginBinaryImportAsync(copy, cancellationToken).ConfigureAwait(false);
+        await using (importer.ConfigureAwait(false))
+        {
+            foreach (var row in rows)
+            {
+                await importer.StartRowAsync(cancellationToken).ConfigureAwait(false);
+
+                foreach (var column in columns)
+                {
+                    await column.WriteAsync(importer, row, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            await importer.CompleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     private async Task SwapInTransactionAsync(CancellationToken cancellationToken)
     {
         var transaction = await _context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using (transaction.ConfigureAwait(false))
         {
-            await _context.Database.ExecuteSqlRawAsync(_lockBoth, cancellationToken).ConfigureAwait(false);
+            await ExecuteAsync(_lockBoth, cancellationToken).ConfigureAwait(false);
 
             var liveIndexes = await IndexesAsync(_live, cancellationToken).ConfigureAwait(false);
             var shadowIndexes = await IndexesAsync(_shadow, cancellationToken).ConfigureAwait(false);
 
             if (!liveIndexes.Select(static index => index.Definition)
-                .SequenceEqual(shadowIndexes.Select(static index => index.Definition), StringComparer.Ordinal))
+                    .SequenceEqual(shadowIndexes.Select(static index => index.Definition), StringComparer.Ordinal)
+                || !string.Equals(
+                    await StructureAsync(_live, cancellationToken).ConfigureAwait(false),
+                    await StructureAsync(_shadow, cancellationToken).ConfigureAwait(false),
+                    StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
-                    $"The indexes of {_shadow} no longer match those of {_live}, so the live table changed during the rebuild. Run the rebuild again.");
+                    $"The columns, check constraints or indexes of {_shadow} no longer match those of {_live}, so the live table changed during the rebuild. Run the rebuild again.");
             }
+
+            var carryOver = await CarryOverAsync(cancellationToken).ConfigureAwait(false);
 
             var swap = new StringBuilder()
                 .Append("DROP TABLE ").Append(_live).Append("; ")
@@ -219,8 +281,12 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
                     .Append(" RENAME TO ").Append(Quote(live.Name)).Append("; ");
             }
 
-            var statements = swap.ToString();
-            await _context.Database.ExecuteSqlRawAsync(statements, cancellationToken).ConfigureAwait(false);
+            foreach (var statement in carryOver)
+            {
+                swap.Append(statement).Append("; ");
+            }
+
+            await ExecuteAsync(swap.ToString(), cancellationToken).ConfigureAwait(false);
             await ContinueIdentitiesAsync(cancellationToken).ConfigureAwait(false);
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -242,6 +308,73 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
 
         return [.. rows.Select(static row => row.Split('\n', 2)).Select(static parts => new ShadowIndex(parts[1], parts[0]))];
     }
+
+    private Task<string> StructureAsync(string table, CancellationToken cancellationToken) =>
+        _context.Database.SqlQuery<string>(
+            $"""
+            SELECT COALESCE((
+                SELECT string_agg(
+                    format('%I %s %s %s %s %s', a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
+                        COALESCE(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity, a.attgenerated),
+                    E'\n' ORDER BY a.attnum)
+                FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+                WHERE a.attrelid = to_regclass({table}) AND a.attnum > 0 AND NOT a.attisdropped
+            ), '') || E'\n' || COALESCE((
+                SELECT string_agg(pg_get_constraintdef(c.oid), E'\n' ORDER BY pg_get_constraintdef(c.oid))
+                FROM pg_constraint c
+                WHERE c.conrelid = to_regclass({table}) AND c.contype = 'c'
+            ), '') AS "Value"
+            """).SingleAsync(cancellationToken);
+
+    private async Task<List<string>> CarryOverAsync(CancellationToken cancellationToken)
+    {
+        var live = _live;
+        var shadow = _shadow;
+
+        return await _context.Database.SqlQuery<string>(
+            $"""
+            WITH live AS (
+                SELECT oid, relowner, relacl, reloptions, relreplident FROM pg_class WHERE oid = to_regclass({live})
+            ), shadow AS (
+                SELECT relowner, relacl FROM pg_class WHERE oid = to_regclass({shadow})
+            ), statements AS (
+                SELECT 1 AS step, format('ALTER TABLE %s OWNER TO %I', {live}, pg_get_userbyid(live.relowner)) AS statement
+                FROM live, shadow WHERE live.relowner <> shadow.relowner
+                UNION ALL
+                SELECT 2, format('REVOKE ALL ON TABLE %s FROM %s', {live}, grantees.grantee)
+                FROM (
+                    SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS grantee
+                    FROM shadow, aclexplode(COALESCE(shadow.relacl, acldefault('r', shadow.relowner))) a
+                    UNION
+                    SELECT quote_ident(pg_get_userbyid(live.relowner)) FROM live
+                ) grantees
+                UNION ALL
+                SELECT 3, format('GRANT %s ON TABLE %s TO %s%s', a.privilege_type, {live},
+                    CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END,
+                    CASE WHEN a.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END)
+                FROM live, aclexplode(COALESCE(live.relacl, acldefault('r', live.relowner))) a
+                UNION ALL
+                SELECT 4, format('COMMENT ON TABLE %s IS %L', {live}, obj_description(live.oid, 'pg_class'))
+                FROM live WHERE obj_description(live.oid, 'pg_class') IS NOT NULL
+                UNION ALL
+                SELECT 5, format('ALTER TABLE %s SET (%s)', {live}, array_to_string(live.reloptions, ', '))
+                FROM live WHERE live.reloptions IS NOT NULL
+                UNION ALL
+                SELECT 6, format('ALTER TABLE %s REPLICA IDENTITY %s', {live}, CASE live.relreplident WHEN 'f' THEN 'FULL' ELSE 'NOTHING' END)
+                FROM live WHERE live.relreplident IN ('f', 'n')
+                UNION ALL
+                SELECT 6, format('ALTER TABLE %s REPLICA IDENTITY USING INDEX %I', {live}, ic.relname)
+                FROM live JOIN pg_index i ON i.indrelid = live.oid AND i.indisreplident JOIN pg_class ic ON ic.oid = i.indexrelid
+                WHERE live.relreplident = 'i'
+            )
+            SELECT statement AS "Value" FROM statements ORDER BY step, statement
+            """).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<int> ExecuteAsync(string sql, CancellationToken cancellationToken) =>
+        _context.Database.ExecuteSqlRawAsync(
+            sql.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal),
+            cancellationToken);
 
     private async Task ContinueIdentitiesAsync(CancellationToken cancellationToken)
     {
@@ -309,33 +442,38 @@ public sealed class PostgresShadowTable<TContext, TReadModel>
 
     private sealed record ShadowIndex(string Name, string Definition);
 
-    private sealed class ShadowColumn(string name, IClrPropertyGetter getter, Func<object?, object?>? toProvider, string dataTypeName)
+    private sealed class ShadowColumn(IProperty property, StoreObjectIdentifier table)
     {
-        public string Name { get; } = name;
+        private readonly IClrPropertyGetter _getter = property.GetGetter();
+        private readonly Func<object?, object?>? _toProvider = property.GetRelationalTypeMapping().Converter?.ConvertToProvider;
+        private readonly string _dataTypeName = property.GetRelationalTypeMapping().StoreTypeNameBase;
 
-        public static ShadowColumn For(IProperty property, StoreObjectIdentifier table)
-        {
-            var mapping = property.GetRelationalTypeMapping();
+        public string Name { get; } = property.GetColumnName(table) ?? property.Name;
 
-            return new ShadowColumn(
-                property.GetColumnName(table) ?? property.Name,
-                property.GetGetter(),
-                mapping.Converter?.ConvertToProvider,
-                mapping.StoreTypeNameBase);
-        }
+        public bool IsStoreGenerated { get; } =
+            property.ValueGenerated.HasFlag(ValueGenerated.OnAdd)
+            && (property.GetDefaultValueSql(table) is not null
+                || property.TryGetDefaultValue(table, out _)
+                || property.GetValueGenerationStrategy(table) is NpgsqlValueGenerationStrategy.IdentityByDefaultColumn
+                    or NpgsqlValueGenerationStrategy.IdentityAlwaysColumn);
+
+        public static ShadowColumn For(IProperty property, StoreObjectIdentifier table) => new(property, table);
+
+        public bool IsLeftToTheDatabase(TReadModel row) =>
+            IsStoreGenerated && property.GetValueComparer().Equals(_getter.GetClrValueUsingContainingEntity(row), property.Sentinel);
 
         public Task WriteAsync(NpgsqlBinaryImporter importer, TReadModel row, CancellationToken cancellationToken)
         {
-            var value = getter.GetClrValueUsingContainingEntity(row);
+            var value = _getter.GetClrValueUsingContainingEntity(row);
 
-            if (value is not null && toProvider is not null)
+            if (value is not null && _toProvider is not null)
             {
-                value = toProvider(value);
+                value = _toProvider(value);
             }
 
             return value is null
                 ? importer.WriteNullAsync(cancellationToken)
-                : importer.WriteAsync(value, dataTypeName, cancellationToken);
+                : importer.WriteAsync(value, _dataTypeName, cancellationToken);
         }
     }
 }

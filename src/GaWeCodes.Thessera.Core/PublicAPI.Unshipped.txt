@@ -5,6 +5,8 @@ GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.PurgeAsync(System.DateT
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.Record(System.Guid commandId, System.DateTimeOffset processedAt) -> void
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.RefreshAsync(System.Guid commandId, System.DateTimeOffset processedAt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Core.Persistence.PersistenceRegistrationContext.RegistersDomainEventPolicies.get -> bool
+GaWeCodes.Thessera.Core.ReadModels.IProjectionDeadLetterChannel
+GaWeCodes.Thessera.Core.ReadModels.IProjectionDeadLetterChannel.DeadLetterAsync(GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelope! envelope, System.Exception! exception, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate
 GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.BeginAsync(string! aggregateName, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 GaWeCodes.Thessera.Core.ReadModels.IReadModelRebuildGate.ClaimExpiredAsync(System.Collections.Generic.IReadOnlyCollection<string!>! aggregateNames, string! owner, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Core.ReadModels.ReadModelRebuildClaim?>!

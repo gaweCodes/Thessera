@@ -45,14 +45,13 @@ public sealed class PostgresReadModelRebuildGate : IReadModelRebuildGate
         "UPDATE thessera_rebuilds.markers SET draining = true " +
         "WHERE aggregate_name = @aggregate AND owner = @owner";
 
-    private const string ShareMarker =
-        "SELECT 1 FROM thessera_rebuilds.markers WHERE aggregate_name = @aggregate FOR SHARE";
-
     private const string Park =
-        "INSERT INTO thessera_rebuilds.parked_projections " +
+        "WITH marker AS (SELECT 1 FROM thessera_rebuilds.markers WHERE aggregate_name = @aggregate FOR KEY SHARE), " +
+        "parked AS (INSERT INTO thessera_rebuilds.parked_projections " +
         "(aggregate_name, event_id, event_name, payload, aggregate_id, version, occurred_at) " +
-        "VALUES (@aggregate, @event_id, @event_name, @payload, @aggregate_id, @version, @occurred_at) " +
-        "ON CONFLICT (aggregate_name, event_id) DO NOTHING";
+        "SELECT @aggregate, @event_id, @event_name, @payload, @aggregate_id, @version, @occurred_at FROM marker " +
+        "ON CONFLICT (aggregate_name, event_id) DO NOTHING) " +
+        "SELECT EXISTS (SELECT 1 FROM marker)";
 
     private const string ReadParked =
         "SELECT sequence, event_name, payload, event_id, aggregate_id, version, occurred_at " +
@@ -166,29 +165,18 @@ public sealed class PostgresReadModelRebuildGate : IReadModelRebuildGate
         var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            await using (transaction.ConfigureAwait(false))
+            var command = new NpgsqlCommand(Park, connection);
+            await using (command.ConfigureAwait(false))
             {
-                if (!await ExistsAsync(() => new NpgsqlCommand(ShareMarker, connection, transaction), envelope.AggregateName, null, cancellationToken)
-                    .ConfigureAwait(false))
-                {
-                    return false;
-                }
+                command.Parameters.AddWithValue("aggregate", envelope.AggregateName);
+                command.Parameters.AddWithValue("event_id", envelope.EventId);
+                command.Parameters.AddWithValue("event_name", envelope.EventName);
+                command.Parameters.AddWithValue("payload", envelope.Payload);
+                command.Parameters.AddWithValue("aggregate_id", envelope.AggregateId);
+                command.Parameters.AddWithValue("version", envelope.Version);
+                command.Parameters.AddWithValue("occurred_at", envelope.OccurredAt.ToString("O", CultureInfo.InvariantCulture));
 
-                await ExecuteAsync(() => new NpgsqlCommand(Park, connection, transaction),
-                    [
-                        new("aggregate", envelope.AggregateName),
-                        new("event_id", envelope.EventId),
-                        new("event_name", envelope.EventName),
-                        new("payload", envelope.Payload),
-                        new("aggregate_id", envelope.AggregateId),
-                        new("version", envelope.Version),
-                        new("occurred_at", envelope.OccurredAt.ToString("O", CultureInfo.InvariantCulture)),
-                    ],
-                    cancellationToken).ConfigureAwait(false);
-
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return true;
+                return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
             }
         }
     }

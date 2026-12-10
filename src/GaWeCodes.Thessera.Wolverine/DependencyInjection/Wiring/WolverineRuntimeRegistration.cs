@@ -1,10 +1,13 @@
 using GaWeCodes.Thessera.Core.Messaging.Transport;
 using GaWeCodes.Thessera.Core.Persistence;
+using GaWeCodes.Thessera.Core.ReadModels;
 using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Wolverine.DependencyInjection.Validation;
+using GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wolverine;
+using Wolverine.Persistence.Durability;
 
 namespace GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring;
 
@@ -56,6 +59,10 @@ public static class WolverineRuntimeRegistration
     {
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IWolverineExtension, ThesseraWolverineExtension>());
+
+        services.TryAddScoped<IProjectionDeadLetterChannel>(static provider => new WolverineProjectionDeadLetterChannel(
+            provider.GetRequiredService<IMessageBus>(),
+            provider.GetRequiredService<IMessageStore>()));
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupCheck, WolverineRuntimeCheck>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupCheck, InfrastructurePresenceCheck>());

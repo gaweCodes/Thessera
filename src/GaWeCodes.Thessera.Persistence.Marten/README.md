@@ -156,7 +156,10 @@ fails discards the shadow and applies the parked projections to the untouched li
 crashes is cleaned up the same way by any instance, about two minutes later. Two things are required:
 the read model stores the aggregate's `Version`, and its projection handlers ignore an event that is
 not newer — that is how a parked projection the rebuild already holds is dropped. An aggregate's read
-models are rebuilt either all this way or all by clearing; the runner refuses a mix. The marker and
+models are rebuilt either all this way or all by clearing; the runner refuses a mix. A parked
+projection that fails for a reason other than a transient fault is dead-lettered like a live one,
+and the rest are still applied ([ADR 0048](../../docs/architecture/0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md)).
+The marker and
 the parked projections live in the schema `thessera_rebuilds`, which
 `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` creates
 ([ADR 0046](../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md)).

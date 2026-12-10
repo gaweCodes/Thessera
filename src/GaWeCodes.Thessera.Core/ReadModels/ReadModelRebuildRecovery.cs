@@ -67,7 +67,7 @@ internal sealed partial class ReadModelRebuildRecovery(
         CancellationToken cancellationToken)
     {
         var scopeFactory = serviceProvider.GetRequiredService<IServiceScopeFactory>();
-        var lease = ReadModelRebuildLease.Hold(gate, claim.AggregateName, owner, timeProvider, cancellationToken);
+        var lease = ReadModelRebuildLease.Hold(gate, claim.AggregateName, owner, timeProvider, logger, cancellationToken);
 
         await using (lease.ConfigureAwait(false))
         {

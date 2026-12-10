@@ -274,7 +274,9 @@ live model whole. The store's runner starts it with `RebuildWithoutDowntimeAsync
 A projection held back while its aggregate's read models are rebuilt. The rebuild sets a durable
 marker through `IReadModelRebuildGate`; a projection of that aggregate is then stored instead of
 run, and applied in the order it was parked once the shadow is swapped in or discarded. The live
-read model is therefore stale, not wrong, during a rebuild.
+read model is therefore stale, not wrong, during a rebuild. A parked projection that cannot be
+applied is dead-lettered instead of blocking the rest — see
+[0048](architecture/0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md).
 
 ### Domain event metadata
 

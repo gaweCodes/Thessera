@@ -194,9 +194,15 @@ public sealed class ReadingListRebuilder(ReadingReadDbContext context)
 The helper creates the shadow `LIKE` the live table, fills it with a binary `COPY` through the
 context's mapping and value converters, and swaps it in one transaction that renames the shadow and
 its indexes to the live names, so the schema your migrations know is unchanged. Readers wait for the
-rename only. It refuses a table that a foreign key or a view involves, a `serial` default, owned or
-complex types, table splitting and shadow properties; such a read model implements the contract
-itself.
+rename only. The swapped-in table keeps the live table's owner, privileges, comment, storage
+parameters, replica identity and unlogged persistence, and a column the database generates is left
+to the database for a row that holds the property's sentinel, as `SaveChanges` would. A table whose
+columns, check constraints or indexes changed while the rebuild ran is not swapped in; run the
+rebuild again. It refuses a table that a foreign key or a view involves, a `serial` default, owned or
+complex types, table splitting and shadow properties, and a table that is partitioned or inherited,
+has row-level security, triggers, rules or column privileges, or belongs to a publication; such a
+read model implements the contract itself
+([ADR 0047](../../docs/architecture/0047-a-swapped-shadow-table-keeps-what-the-live-table-carried.md)).
 
 While the rebuild runs, the live read model keeps serving reads, and the projections of that
 aggregate are parked rather than run, on every instance of the host. Once the shadow is swapped in
@@ -205,7 +211,10 @@ fails discards the shadow and applies the parked projections to the untouched li
 crashes is cleaned up the same way by any instance, about two minutes later. Two things are required:
 the read model stores the aggregate's `Version`, and its projection handlers ignore an event that is
 not newer — that is how a parked projection the rebuild already holds is dropped. An aggregate's read
-models are rebuilt either all this way or all by clearing; the runner refuses a mix. The marker and
+models are rebuilt either all this way or all by clearing; the runner refuses a mix. A parked
+projection that fails for a reason other than a transient fault is dead-lettered like a live one,
+and the rest are still applied ([ADR 0048](../../docs/architecture/0048-a-held-back-projection-that-cannot-be-applied-is-dead-lettered.md)).
+The marker and
 the parked projections live in the schema `thessera_rebuilds` of the main message store's database,
 which `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` creates
 ([ADR 0046](../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md)).
