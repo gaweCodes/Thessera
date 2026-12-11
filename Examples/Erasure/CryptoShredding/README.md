@@ -200,7 +200,9 @@ swept, as decided in
 
 The pseudonym secret ships fixed in `CryptoShreddingApplication.DefaultPseudonymSecret`, for the same
 reason as the master key and with the same warning: whoever holds it can test any guessed login
-against the store.
+against the store. The migration job is handed no pseudonym secret at all: it computes no pseudonym,
+and `UseKeyedPseudonyms` checks the secrets only when a service starts, as decided in
+[ADR 0050](../../../docs/architecture/0050-pseudonym-secrets-are-checked-when-the-host-starts.md).
 
 ### Replacing the secret
 

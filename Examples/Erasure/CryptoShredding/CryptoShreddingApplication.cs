@@ -297,7 +297,7 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         Uri rabbitMqUri,
         CancellationToken cancellationToken)
     {
-        await RunMigrationJobAsync(connectionString, keysConnectionString, masterKey, pseudonymSecrets, rabbitMqUri, cancellationToken)
+        await RunMigrationJobAsync(connectionString, keysConnectionString, masterKey, rabbitMqUri, cancellationToken)
             .ConfigureAwait(false);
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
@@ -318,14 +318,14 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         string connectionString,
         string keysConnectionString,
         Func<IServiceProvider, IMasterKey> masterKey,
-        PseudonymSecrets pseudonymSecrets,
         Uri rabbitMqUri,
         CancellationToken cancellationToken)
     {
         await EnsureDatabaseExistsAsync(keysConnectionString, cancellationToken).ConfigureAwait(false);
 
+        var noPseudonymSecrets = new PseudonymSecrets(1, new Dictionary<int, string>());
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
-        builder.AddThessera(options => Compose(options, connectionString, keysConnectionString, masterKey, pseudonymSecrets, rabbitMqUri)
+        builder.AddThessera(options => Compose(options, connectionString, keysConnectionString, masterKey, noPseudonymSecrets, rabbitMqUri)
             .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
             .RunAsMaintenanceJob());
 
