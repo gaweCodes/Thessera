@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-rc.4] - 2026-12-11
+
 ### Added
 
 - `ThesseraOptions.RunAsMaintenanceJob()` runs the service's own composition as a migration job:
@@ -637,7 +639,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.3...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.4...main
+[2.0.0-rc.4]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.3...v2.0.0-rc.4
 [2.0.0-rc.3]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.2...v2.0.0-rc.3
 [2.0.0-rc.2]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.1...v2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...v2.0.0-rc.1
