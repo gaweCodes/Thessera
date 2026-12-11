@@ -244,6 +244,9 @@ What the picture is trying to make obvious:
   Why processing messages is a choice of its own beside provisioning, what a maintenance job leaves
   to its services, and why Wolverine's warm-up role carries it rather than switching the durability
   agent off.
+- [0050 — Pseudonym secrets are checked when the host starts](0050-pseudonym-secrets-are-checked-when-the-host-starts.md).
+  Why `UseKeyedPseudonyms` no longer validates its secrets when it is called, how a service still
+  refuses to start with bad ones, and why a maintenance job needs none.
 
 ### How the repository is kept honest
 

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A migration job that calls `RunAsMaintenanceJob()` no longer needs the pseudonym secrets.
+  `UseKeyedPseudonyms` now checks its version and secrets when the host starts instead of when it is
+  called; a service with invalid ones still refuses to start, with the same exceptions, and a
+  maintenance job skips the check. See
+  [ADR 0050](docs/architecture/0050-pseudonym-secrets-are-checked-when-the-host-starts.md).
 - A consumer that installs a package carrying Wolverine no longer gets `NU1608` at restore. The
   packages declared most of the Roslyn family at the pinned version but left
   `Microsoft.CodeAnalysis.Scripting` at the older version Wolverine asks for, whose exact

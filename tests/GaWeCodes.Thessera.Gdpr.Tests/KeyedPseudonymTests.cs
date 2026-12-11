@@ -111,31 +111,63 @@ public sealed class KeyedPseudonymTests
     }
 
     [Fact]
-    public void UseKeyedPseudonyms_RefusesACurrentVersionWithoutASecret()
+    public async Task UseKeyedPseudonyms_RefusesACurrentVersionWithoutASecret()
     {
-        Assert.Throws<ArgumentException>(() => Build(2, (1, GdprTestSupport.MasterKey)));
+        await Assert.ThrowsAsync<ArgumentException>(() => StartAsync(2, (1, GdprTestSupport.MasterKey)));
     }
 
     [Fact]
-    public void UseKeyedPseudonyms_RefusesAVersionBelowOne()
+    public async Task UseKeyedPseudonyms_RefusesAVersionBelowOne()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Build(0, (0, GdprTestSupport.MasterKey)));
-        Assert.Throws<ArgumentException>(() => Build(1, (1, GdprTestSupport.MasterKey), (0, GdprTestSupport.OtherMasterKey)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => StartAsync(0, (0, GdprTestSupport.MasterKey)));
+        await Assert.ThrowsAsync<ArgumentException>(() => StartAsync(1, (1, GdprTestSupport.MasterKey), (0, GdprTestSupport.OtherMasterKey)));
     }
 
     [Theory]
     [InlineData("not base64")]
     [InlineData("AAECAwQFBgcICQoLDA0ODw==")]
     [InlineData(" ")]
-    public void UseKeyedPseudonyms_RefusesASecretThatIsNotAtLeast32Base64EncodedBytes(string secret)
+    public async Task UseKeyedPseudonyms_RefusesASecretThatIsNotAtLeast32Base64EncodedBytes(string secret)
     {
-        Assert.Throws<ArgumentException>(() => Build(1, (1, secret)));
+        await Assert.ThrowsAsync<ArgumentException>(() => StartAsync(1, (1, secret)));
     }
 
     [Fact]
-    public void UseKeyedPseudonyms_RefusesTheSameSecretUnderTwoVersions()
+    public async Task UseKeyedPseudonyms_RefusesTheSameSecretUnderTwoVersions()
     {
-        Assert.Throws<ArgumentException>(() => Build(2, (1, GdprTestSupport.MasterKey), (2, GdprTestSupport.MasterKey)));
+        await Assert.ThrowsAsync<ArgumentException>(() => StartAsync(2, (1, GdprTestSupport.MasterKey), (2, GdprTestSupport.MasterKey)));
+    }
+
+    [Fact]
+    public void UseKeyedPseudonyms_RefusesNullSecretsAtOnce()
+    {
+        Assert.Throws<ArgumentNullException>(() => new ServiceCollection().AddThessera(options => options
+            .UseKeyedPseudonyms(1, null!)));
+    }
+
+    [Fact]
+    public async Task UseKeyedPseudonyms_LetsAMaintenanceJobStartWithoutTheSecrets()
+    {
+        await using var provider = await GdprTestSupport.BuildAndStartAsync(options => options
+            .UseKeyedPseudonyms(1, new Dictionary<int, string>())
+            .RunAsMaintenanceJob());
+
+        Assert.Throws<ArgumentException>(provider.GetRequiredService<IPseudonymizer>);
+    }
+
+    [Fact]
+    public async Task UseKeyedPseudonyms_KeepsTheSecretsAsTheyWereWhenWired()
+    {
+        var secrets = new Dictionary<int, string> { [1] = GdprTestSupport.MasterKey };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddThessera(options => options.UseKeyedPseudonyms(1, secrets));
+        secrets.Clear();
+        await using var provider = services.BuildServiceProvider();
+
+        await GdprTestSupport.RunGdprStartupChecksAsync(provider);
+
+        Assert.Equal(1, provider.GetRequiredService<IPseudonymizer>().CurrentSecretVersion);
     }
 
     [Fact]
@@ -168,5 +200,12 @@ public sealed class KeyedPseudonymTests
             .BuildServiceProvider();
 
         return provider.GetRequiredService<IPseudonymizer>();
+    }
+
+    private static async Task StartAsync(int currentSecretVersion, params (int Version, string Secret)[] secrets)
+    {
+        var configured = secrets.ToDictionary(secret => secret.Version, secret => secret.Secret);
+        await using var provider = await GdprTestSupport.BuildAndStartAsync(options => options
+            .UseKeyedPseudonyms(currentSecretVersion, configured));
     }
 }

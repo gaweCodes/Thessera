@@ -148,19 +148,20 @@ public static class GdprExtensions
     /// </param>
     /// <returns>The same <paramref name="options"/>, so calls can be chained.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="currentSecretVersion"/> is less than 1.</exception>
-    /// <exception cref="ArgumentException">
-    /// A version is less than 1 or has no secret for the current version, a secret is not Base64 or
-    /// shorter than 32 bytes, or two versions share a secret.
-    /// </exception>
+    /// <remarks>
+    /// The version and the secrets are checked when the host starts, so a maintenance job runs the same
+    /// composition without them. A service with invalid ones refuses to start with an
+    /// <see cref="ArgumentOutOfRangeException"/> or <see cref="ArgumentException"/>.
+    /// </remarks>
     public static ThesseraOptions UseKeyedPseudonyms(
         this ThesseraOptions options,
         int currentSecretVersion,
         IReadOnlyDictionary<int, string> secrets)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(secrets);
 
-        return options.UseFeature(new KeyedPseudonymsFeatureAdapter(HmacPseudonymizer.Create(currentSecretVersion, secrets)));
+        return options.UseFeature(new KeyedPseudonymsFeatureAdapter(currentSecretVersion, secrets.ToDictionary()));
     }
 
     private static void EnsureOwnership(TimeSpan tombstoneRetention, Func<string, ICommand> eraseCommand)

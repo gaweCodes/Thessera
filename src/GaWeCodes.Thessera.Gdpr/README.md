@@ -353,6 +353,8 @@ is decided in
   key, but only to unwrap, and creates the schema when it says
   `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)`
   ([ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
+  It needs no pseudonym secrets unless it computes pseudonyms itself (see
+  [Keyed pseudonyms](#keyed-pseudonyms)).
 - **The key store is a record of subjects.** Its keys and tombstones hold pseudonymous ids, not the
   data, and both are deleted in time — but their existence, retention and backups belong in your
   records of processing.
@@ -429,6 +431,12 @@ builder.Services.AddThessera(options => options
 
 A secret is at least 32 random bytes, Base64-encoded, such as `openssl rand -base64 32` prints. It
 needs neither a key store nor messaging, and it combines with `UseGdpr` and `UseGdprReadOnly`.
+
+The secrets are checked when the host starts: a service with a missing, malformed or duplicated
+secret refuses to start. A migration job that calls `RunAsMaintenanceJob()` skips the check, so it
+can run the service's composition without the secrets — unless it computes pseudonyms itself, for
+example in a rebuild. The decision is recorded in
+[ADR 0050](https://github.com/GaWeCodes/Thessera/blob/main/docs/architecture/0050-pseudonym-secrets-are-checked-when-the-host-starts.md).
 
 A handler takes `IPseudonymizer` from `GaWeCodes.Thessera.Application.Privacy` — the contract lives
 in `Application`, so the handler's project does not depend on this package — and keys by the
