@@ -156,3 +156,14 @@ follows is only what you have to *do*.
     Guidelines, Bloch) — and say where the solution deliberately departs from them and why. Cite
     only what you are sure the source says; if you are not, say so instead of paraphrasing from
     memory.
+12. **No hacky implementations, no code smells.** Fix a problem at its cause in the design, never
+    with a workaround that only makes the symptom disappear — no swallowed exceptions, no sleeps or
+    retries that hide a race, no special cases for tests in production code. Code that carries one
+    of the smells catalogued in Fowler, *Refactoring* (2nd ed.), chapter 3 "Bad Smells in Code", is
+    not finished.
+13. **No reflection without asking first, and never hacky reflection.** Introducing new reflection
+    of any kind needs the user's consent beforehand: ask, and say why no typed alternative works
+    (Bloch, *Effective Java*, 3rd ed., Item 65 "Prefer interfaces to reflection"). Never use
+    reflection to get around a design — no reaching into non-public members to bypass
+    encapsulation, no defeating the type system, no resolving types or members from string
+    literals. The reflection already in `src` predates this rule and is no precedent.
