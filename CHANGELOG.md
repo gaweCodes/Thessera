@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A consumer that installs a package carrying Wolverine no longer gets `NU1608` at restore. The
+  packages declared most of the Roslyn family at the pinned version but left
+  `Microsoft.CodeAnalysis.Scripting` at the older version Wolverine asks for, whose exact
+  dependencies then contradicted the rest of the family.
+
 ## [2.0.0-rc.4] - 2026-12-11
 
 ### Added

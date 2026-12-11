@@ -24,9 +24,6 @@
     <ProjectReference Include="..\\..\\tests\\GaWeCodes.Thessera.Tests.Containers\\GaWeCodes.Thessera.Tests.Containers.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\\..\\tests\\Shared\\ContainerCollections.cs" Link="ContainerCollections.cs" />
-  </ItemGroup>
-  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
