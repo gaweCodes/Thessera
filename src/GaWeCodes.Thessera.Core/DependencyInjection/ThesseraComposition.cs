@@ -157,19 +157,27 @@ internal static class ThesseraComposition
         var stagedRebuilders = new StagedRebuilderRegistry(services);
         services.AddSingleton(stagedRebuilders);
         services.AddSingleton(provider => new ProjectionParking(provider, stagedRebuilders));
-        services.AddHostedService(provider => new ReadModelRebuildRecovery(
-            provider,
-            stagedRebuilders,
-            provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ILogger<ReadModelRebuildRecovery>>()));
+
+        if (!options.Wiring.RunsAsMaintenanceJob)
+        {
+            services.AddHostedService(provider => new ReadModelRebuildRecovery(
+                provider,
+                stagedRebuilders,
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<ReadModelRebuildRecovery>>()));
+        }
     }
 
     private static void RegisterStartupChecks(IServiceCollection services, ThesseraOptions options)
     {
         services.AddHostedService<StartupCheckRunner>();
 
-        services.AddSingleton<IStartupCheck>(provider =>
-            new HandlerRegistrationCheck(provider, options.ScannedAssemblies));
+        if (!options.Wiring.RunsAsMaintenanceJob)
+        {
+            services.AddSingleton<IStartupCheck>(provider =>
+                new HandlerRegistrationCheck(provider, options.ScannedAssemblies));
+        }
+
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IStartupCheck, IntegrationEventMapperCheck>());
         services.AddSingleton<IStartupCheck>(provider => new UnitOfWorkPresenceCheck(
             provider,

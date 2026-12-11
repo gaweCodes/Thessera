@@ -59,24 +59,10 @@ public sealed class MixedPersistenceWithMessagingApplication : IAsyncDisposable
             : workingDirectory;
         var queueName = $"{ContextName}.received-events.{Guid.NewGuid():N}";
 
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IAccountIdSequence, AccountIdSequence>();
-        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
-        builder.Services.AddSingleton<IReadingStreamCatalog>(_ => new ReadingStreamCatalog(selectedConnectionString));
-        builder.Services.AddSingleton<IAccountReadModelStore, AccountReadModelStore>();
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(MixedPersistenceWithMessagingApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Account).Assembly)
-            .UseEfCoreStateStore<AccountDbContext>(selectedConnectionString)
-            .UseMartenEventStore(selectedConnectionString, typeof(Reading))
-            .UseWolverineMessaging(selectedRabbitMqUri, ExchangeName, ContextName)
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(options =>
-            {
-                options.Durability.Mode = DurabilityMode.Solo;
-                options.ApplicationAssembly = typeof(MixedPersistenceWithMessagingApplication).Assembly;
-            }));
+        await RunMigrationJobAsync(selectedConnectionString, selectedRabbitMqUri, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder(selectedConnectionString);
+        builder.AddThessera(options => Compose(options, selectedConnectionString, selectedRabbitMqUri));
 
         builder.Services.AddSingleton(new SentIntegrationEventReporter());
         builder.Services.AddSingleton(new ReceivedEventsLogWriter(Path.Combine(selectedWorkingDirectory, "received-events.log")));
@@ -98,19 +84,6 @@ public sealed class MixedPersistenceWithMessagingApplication : IAsyncDisposable
         using var scope = host.Services.CreateScope();
 
         var accountContext = scope.ServiceProvider.GetRequiredService<AccountDbContext>();
-        await accountContext.Database.ExecuteSqlRawAsync(
-            """
-            create table if not exists accounts (
-                id integer primary key,
-                balance numeric not null,
-                opened_at timestamp with time zone not null,
-                is_closed boolean not null,
-                closed_at timestamp with time zone null,
-                version bigint not null
-            )
-            """,
-            cancellationToken).ConfigureAwait(false);
-
         var maxAccountId = (await accountContext.Accounts
             .AsNoTracking()
             .ToListAsync(cancellationToken)
@@ -259,6 +232,58 @@ public sealed class MixedPersistenceWithMessagingApplication : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, Uri rabbitMqUri, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder(connectionString);
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AccountDbContext>().Database.ExecuteSqlRawAsync(
+                """
+                create table if not exists accounts (
+                    id integer primary key,
+                    balance numeric not null,
+                    opened_at timestamp with time zone not null,
+                    is_closed boolean not null,
+                    closed_at timestamp with time zone null,
+                    version bigint not null
+                )
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostApplicationBuilder CreateHostBuilder(string connectionString)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<IAccountIdSequence, AccountIdSequence>();
+        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
+        builder.Services.AddSingleton<IReadingStreamCatalog>(_ => new ReadingStreamCatalog(connectionString));
+        builder.Services.AddSingleton<IAccountReadModelStore, AccountReadModelStore>();
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString, Uri rabbitMqUri) => options
+        .AddHandlersFrom(typeof(MixedPersistenceWithMessagingApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Account).Assembly)
+        .UseEfCoreStateStore<AccountDbContext>(connectionString)
+        .UseMartenEventStore(connectionString, typeof(Reading))
+        .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(MixedPersistenceWithMessagingApplication).Assembly;
+        });
 
     private async Task WaitForRoundTripAsync(Result<AccountOperationResponse> result, int before, CancellationToken cancellationToken)
     {

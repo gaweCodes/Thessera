@@ -120,7 +120,10 @@ echo.
 
 Exchange and queues are declared but not created unless you say
 `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` — appropriate for a migration job or
-local development, not for a service in production. A startup check verifies the topology is
+local development, not for a service in production. A migration job that also says
+`RunAsMaintenanceJob()` declares and binds the subscription queues without consuming them
+([ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
+A startup check verifies the topology is
 actually there rather than letting the host start against a broker that will drop everything.
 
 ## What you get on the wire

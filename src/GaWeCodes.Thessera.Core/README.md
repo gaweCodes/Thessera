@@ -124,6 +124,38 @@ package contributes to this same registration through a `Use*` extension on `The
 - `UseMessagingTransport(adapter)` and `SubscribeToIntegrationEvents(endpointName, assembly, patterns)`.
 - `ProvisionInfrastructure(Never | AtStartup)` — whether the host may create schema, exchanges and
   queues. Services normally say `Never` and leave it to a migration job.
+- `RunAsMaintenanceJob()` — the host processes no message and runs none of the service's background
+  work. That is what a migration job adds to the service's composition; see below.
+
+### A migration job
+
+Put the service's composition in one method and call it from both hosts, so the job knows every
+schema, exchange and queue the service needs:
+
+```csharp
+static void Compose(ThesseraOptions options)
+{
+    options.AddHandlersFrom(typeof(RecordReading).Assembly);
+    options.AddDomainEventsFrom(typeof(Reading).Assembly);
+    options.UseMartenEventStore(connectionString);
+    options.UseWolverineMessaging(rabbitMqUri, exchangeName, contextName: "readings");
+    options.SubscribeToIntegrationEvents("readings.integration-events", typeof(Program).Assembly, "orders.*");
+}
+
+builder.AddThessera(Compose);
+
+jobBuilder.AddThessera(options =>
+{
+    Compose(options);
+    options.ProvisionInfrastructure(InfrastructureProvisioning.AtStartup).RunAsMaintenanceJob();
+});
+```
+
+The job starts its host — which provisions — optionally rebuilds a read model with
+`RebuildWithoutDowntimeAsync`, and stops. It consumes no queue, delivers no outbox message, runs no
+durability agent and recovers no rebuild; a rebuild it started and that crashed is recovered by the
+services. Run it before the new version of the service starts
+([ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
 
 ### What runs at startup
 

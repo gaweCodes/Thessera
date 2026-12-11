@@ -1,3 +1,4 @@
+using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Startup;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
@@ -6,6 +7,7 @@ namespace GaWeCodes.Thessera.Gdpr.Erasure;
 
 internal sealed class TombstoneReapplication(
     IDataSubjectKeyStore store,
+    IWiringSnapshot wiring,
     IServiceScopeFactory scopes,
     TimeProvider time,
     TimeSpan retention) : IStartupCheck
@@ -14,6 +16,11 @@ internal sealed class TombstoneReapplication(
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        if (wiring.RunsAsMaintenanceJob)
+        {
+            return;
+        }
+
         await store.DeleteTombstonesErasedBeforeAsync(time.GetUtcNow() - retention, cancellationToken).ConfigureAwait(false);
 
         var tombstones = await store.GetTombstonesAsync(cancellationToken).ConfigureAwait(false);

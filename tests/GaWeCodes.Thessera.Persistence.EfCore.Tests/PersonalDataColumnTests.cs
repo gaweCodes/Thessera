@@ -8,7 +8,6 @@ using GaWeCodes.Thessera.Persistence.EfCore.StateStored.PersonalData;
 using GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
@@ -684,11 +683,7 @@ public sealed class PersonalDataColumnTests : IDisposable
         {
             options
                 .AddDomainEventsFrom(typeof(CustomerRegistered).Assembly)
-                .UsePersistence(new EfCorePersistenceAdapter<TContext>(
-                    new SqliteDatabaseDriver(),
-                    ConnectionString,
-                    static context => context.ConfigureWarnings(static warnings =>
-                        warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))))
+                .UsePersistence(new EfCorePersistenceAdapter<TContext>(new SqliteDatabaseDriver(), ConnectionString))
                     .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
                 .CustomizeWolverine(wolverine =>
                 {

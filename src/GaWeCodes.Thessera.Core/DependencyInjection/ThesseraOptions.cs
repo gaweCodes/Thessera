@@ -329,4 +329,20 @@ public sealed class ThesseraOptions
         _provisioning.Select(provisioning);
         return this;
     }
+
+    /// <summary>
+    /// Makes this host a maintenance job: it starts and provisions as its service would, but
+    /// processes no message and runs no background work of the service.
+    /// </summary>
+    /// <returns>The same options, so calls can be chained.</returns>
+    /// <remarks>
+    /// Register the service's own composition next to it, so the job knows every schema and every
+    /// piece of broker topology the service needs. Infrastructure is still provisioned only with
+    /// <see cref="ProvisionInfrastructure"/>; a staged read-model rebuild may run from the job.
+    /// </remarks>
+    public ThesseraOptions RunAsMaintenanceJob()
+    {
+        Wiring.Role.SelectMaintenanceJob();
+        return this;
+    }
 }

@@ -95,9 +95,9 @@ public sealed record EfCorePersistenceAdapter<TContext> : IPersistenceAdapter
             driver.ConfigureContext(builder, connectionString);
             configureContext?.Invoke(builder);
 
-            if (provider.GetService<IPersonalDataProtector>() is { } protector)
+            if (provider.GetService<IPersonalDataProtector>() is not null)
             {
-                PersonalDataOptionsExtension.Apply(builder, protector);
+                PersonalDataOptionsExtension.Apply(builder);
             }
         });
 

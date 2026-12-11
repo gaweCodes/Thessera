@@ -1,4 +1,3 @@
-using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -13,11 +12,11 @@ internal sealed class PersonalDataOptionsExtension : IDbContextOptionsExtension
 {
     public DbContextOptionsExtensionInfo Info => field ??= new ExtensionInfo(this);
 
-    public static void Apply(DbContextOptionsBuilder builder, IPersonalDataProtector protector)
+    public static void Apply(DbContextOptionsBuilder builder)
     {
         ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(
             builder.Options.FindExtension<PersonalDataOptionsExtension>() ?? new PersonalDataOptionsExtension());
-        builder.AddInterceptors(new PersonalDataMaterializationInterceptor(protector));
+        builder.AddInterceptors(PersonalDataMaterializationInterceptor.Instance);
     }
 
     public void ApplyServices(IServiceCollection services)

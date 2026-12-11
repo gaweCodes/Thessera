@@ -141,26 +141,27 @@ public sealed class ErasureWithMessagingApplication : IAsyncDisposable
 
     private static async Task<IHost> StartPatientsHostAsync(string connectionString, Uri rabbitMqUri, CancellationToken cancellationToken)
     {
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IPatientReadModelStore, PatientReadModelStore>();
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(ErasureWithMessagingApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Patient).Assembly)
-            .UseEfCoreStateStore<ErasureDbContext>(connectionString)
-            .UseMartenEventStore(connectionString, typeof(Reading))
-            .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(wolverine =>
-            {
-                wolverine.Durability.Mode = DurabilityMode.Solo;
-                wolverine.ApplicationAssembly = typeof(ErasureWithMessagingApplication).Assembly;
-            }));
+        await RunMigrationJobAsync(connectionString, rabbitMqUri, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder();
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri));
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
+        return host;
+    }
 
-        using (var scope = host.Services.CreateScope())
+    private static async Task RunMigrationJobAsync(string connectionString, Uri rabbitMqUri, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder();
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
         {
             await scope.ServiceProvider.GetRequiredService<ErasureDbContext>().Database.ExecuteSqlRawAsync(
                 """
@@ -185,8 +186,28 @@ public sealed class ErasureWithMessagingApplication : IAsyncDisposable
                 cancellationToken).ConfigureAwait(false);
         }
 
-        return host;
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private static HostApplicationBuilder CreateHostBuilder()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<IPatientReadModelStore, PatientReadModelStore>();
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString, Uri rabbitMqUri) => options
+        .AddHandlersFrom(typeof(ErasureWithMessagingApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Patient).Assembly)
+        .UseEfCoreStateStore<ErasureDbContext>(connectionString)
+        .UseMartenEventStore(connectionString, typeof(Reading))
+        .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(ErasureWithMessagingApplication).Assembly;
+        });
 
     private async Task<Result<TResult>> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
         where TResult : notnull

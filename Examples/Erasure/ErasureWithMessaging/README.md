@@ -66,6 +66,6 @@ unchanged. Across the broker, two more places hold a message for a while:
 
 Prerequisites: refresh `C:\temp\thessera-local-feed`, have PostgreSQL and RabbitMQ available, and
 optionally set `THESSERA_EXAMPLE_POSTGRES` and `THESSERA_EXAMPLE_RABBITMQ`. The care context's
-database is created on startup if it is missing, so the PostgreSQL user needs the right to create
+migration job creates its database if it is missing, so the PostgreSQL user needs the right to create
 one. Run with `dotnet run --project Examples\Erasure\ErasureWithMessaging` and test with
 `dotnet test --project Examples\Erasure\ErasureWithMessaging.Tests`.

@@ -111,7 +111,9 @@ store marks the commands a policy sent
 ([ADR 0044](../../docs/architecture/0044-a-retried-policy-skips-the-commands-that-already-committed.md),
 [ADR 0045](../../docs/architecture/0045-each-store-keeps-its-processed-commands-in-a-table-of-its-own.md));
 a host without one gets no such table.
-Services stay on the default `Never`, so a running service never alters schema.
+Services stay on the default `Never`, so a running service never alters schema. The job runs the
+service's composition with `RunAsMaintenanceJob()`, so it processes no message while it provisions
+([ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
 
 ### 4. Rebuild a read model when a projection changes
 

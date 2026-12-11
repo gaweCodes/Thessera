@@ -76,6 +76,15 @@ internal static class WolverineOptionsExtensions
         return options;
     }
 
+    public static WolverineOptions ApplyThesseraMaintenanceJobRole(this WolverineOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        options.Durability.NodeRole = NodeRole.Warmup;
+
+        return options;
+    }
+
     public static WolverineOptions ApplyThesseraDomainEventRouting(this WolverineOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

@@ -69,8 +69,9 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
     }
 
     /// <summary>
-    /// Starts the patients host first, because it creates the key store's schema, then the care host,
-    /// which only reads that schema. The key store and the care context get databases of their own,
+    /// Runs the patients' migration job first, because it creates the key store's schema, then the
+    /// patients host, then the care context's own migration job and host, which only read that schema.
+    /// The key store and the care context get databases of their own,
     /// named after the event store's with <c>_keys</c> and <c>_care</c> appended. With
     /// <paramref name="openBao"/>, both hosts wrap the patients' keys through OpenBao and
     /// <paramref name="masterKey"/> is ignored; without it they use <see cref="DevelopmentMasterKey"/>.
@@ -104,8 +105,6 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
 
         var keysConnectionString = WithDatabaseSuffix(selectedConnectionString, "_keys");
         var careConnectionString = WithDatabaseSuffix(selectedConnectionString, "_care");
-
-        await EnsureDatabaseExistsAsync(keysConnectionString, cancellationToken).ConfigureAwait(false);
 
         var host = await StartPatientsHostAsync(
                 selectedConnectionString,
@@ -298,6 +297,9 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
         Uri rabbitMqUri,
         CancellationToken cancellationToken)
     {
+        await RunMigrationJobAsync(connectionString, keysConnectionString, masterKey, pseudonymSecrets, rabbitMqUri, cancellationToken)
+            .ConfigureAwait(false);
+
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
         builder.Services.AddSingleton(provider =>
             new OrphanedLoginSweep(connectionString, provider.GetRequiredService<IServiceScopeFactory>()));
@@ -305,28 +307,55 @@ public sealed class CryptoShreddingApplication : IAsyncDisposable
             provider.GetRequiredService<OrphanedLoginSweep>(),
             orphanedLoginSweepInterval,
             provider.GetRequiredService<ILogger<OrphanedLoginSweepService>>()));
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(CryptoShreddingApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Patient).Assembly)
-            .UseMartenEventStore(connectionString)
-            .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
-            .UseGdpr(
-                keysConnectionString,
-                masterKey,
-                TombstoneRetention,
-                subjectId => new ErasePatient(Guid.Parse(subjectId)))
-            .UseKeyedPseudonyms(pseudonymSecrets.CurrentVersion, pseudonymSecrets.Secrets)
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(wolverine =>
-            {
-                wolverine.Durability.Mode = DurabilityMode.Solo;
-                wolverine.ApplicationAssembly = typeof(CryptoShreddingApplication).Assembly;
-            }));
+        builder.AddThessera(options => Compose(options, connectionString, keysConnectionString, masterKey, pseudonymSecrets, rabbitMqUri));
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
         return host;
     }
+
+    private static async Task RunMigrationJobAsync(
+        string connectionString,
+        string keysConnectionString,
+        Func<IServiceProvider, IMasterKey> masterKey,
+        PseudonymSecrets pseudonymSecrets,
+        Uri rabbitMqUri,
+        CancellationToken cancellationToken)
+    {
+        await EnsureDatabaseExistsAsync(keysConnectionString, cancellationToken).ConfigureAwait(false);
+
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Development });
+        builder.AddThessera(options => Compose(options, connectionString, keysConnectionString, masterKey, pseudonymSecrets, rabbitMqUri)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ThesseraOptions Compose(
+        ThesseraOptions options,
+        string connectionString,
+        string keysConnectionString,
+        Func<IServiceProvider, IMasterKey> masterKey,
+        PseudonymSecrets pseudonymSecrets,
+        Uri rabbitMqUri) => options
+        .AddHandlersFrom(typeof(CryptoShreddingApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Patient).Assembly)
+        .UseMartenEventStore(connectionString)
+        .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
+        .UseGdpr(
+            keysConnectionString,
+            masterKey,
+            TombstoneRetention,
+            subjectId => new ErasePatient(Guid.Parse(subjectId)))
+        .UseKeyedPseudonyms(pseudonymSecrets.CurrentVersion, pseudonymSecrets.Secrets)
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(CryptoShreddingApplication).Assembly;
+        });
 
     private static string WithDatabaseSuffix(string connectionString, string suffix)
     {

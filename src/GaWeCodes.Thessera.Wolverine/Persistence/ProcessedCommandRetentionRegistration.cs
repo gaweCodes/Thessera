@@ -1,3 +1,4 @@
+using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,7 @@ public static class ProcessedCommandRetentionRegistration
             static provider => new ProcessedCommandPurger(
                 provider,
                 provider.GetServices<ProcessedCommandStore>(),
+                provider.GetRequiredService<IWiringSnapshot>(),
                 provider.GetRequiredService<IClock>(),
                 provider.GetRequiredService<ILogger<ProcessedCommandPurger>>())));
     }
@@ -47,6 +49,7 @@ internal sealed class ProcessedCommandStore(PersistenceRegistrationContext conte
 internal sealed partial class ProcessedCommandPurger(
     IServiceProvider serviceProvider,
     IEnumerable<ProcessedCommandStore> stores,
+    IWiringSnapshot wiring,
     IClock clock,
     ILogger<ProcessedCommandPurger> logger) : BackgroundService
 {
@@ -87,7 +90,7 @@ internal sealed partial class ProcessedCommandPurger(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_storeKeys.Count == 0 || !await WaitForStartedHostAsync(stoppingToken).ConfigureAwait(false))
+        if (_storeKeys.Count == 0 || wiring.RunsAsMaintenanceJob || !await WaitForStartedHostAsync(stoppingToken).ConfigureAwait(false))
         {
             return;
         }

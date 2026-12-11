@@ -36,6 +36,11 @@ internal sealed class ThesseraWolverineExtension(
 
         options.ApplyThesseraMessagingPolicies(wiring.IsTransientFault);
 
+        if (wiring.RunsAsMaintenanceJob)
+        {
+            options.ApplyThesseraMaintenanceJobRole();
+        }
+
         if (wiring.Transport is { } transport)
         {
             if (transport is not IWolverineMessagingTransport wolverineTransport)

@@ -45,20 +45,10 @@ public sealed class StateStoredWithMessagingApplication : IAsyncDisposable
             : workingDirectory;
         var queueName = $"{ContextName}.received-events.{Guid.NewGuid():N}";
 
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(StateStoredWithMessagingApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Reading).Assembly)
-            .UseEfCoreStateStore<ReadingDbContext>(selectedConnectionString)
-            .UseWolverineMessaging(selectedRabbitMqUri, ExchangeName, ContextName)
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(options =>
-            {
-                options.Durability.Mode = DurabilityMode.Solo;
-                options.ApplicationAssembly = typeof(StateStoredWithMessagingApplication).Assembly;
-            }));
+        await RunMigrationJobAsync(selectedConnectionString, selectedRabbitMqUri, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder();
+        builder.AddThessera(options => Compose(options, selectedConnectionString, selectedRabbitMqUri));
 
         builder.Services.AddSingleton(new SentIntegrationEventReporter());
         builder.Services.AddSingleton(new ReceivedEventsLogWriter(Path.Combine(selectedWorkingDirectory, "received-events.log")));
@@ -79,20 +69,6 @@ public sealed class StateStoredWithMessagingApplication : IAsyncDisposable
 
         using var scope = host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReadingDbContext>();
-        await context.Database.ExecuteSqlRawAsync(
-            """
-            create table if not exists readings (
-                id integer primary key,
-                value integer not null,
-                created_at timestamp with time zone not null,
-                updated_at timestamp with time zone null,
-                is_deleted boolean not null,
-                deleted_at timestamp with time zone null,
-                version bigint not null
-            )
-            """,
-            cancellationToken).ConfigureAwait(false);
-
         var maxId = (await context.Readings
             .AsNoTracking()
             .ToListAsync(cancellationToken)
@@ -169,6 +145,55 @@ public sealed class StateStoredWithMessagingApplication : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, Uri rabbitMqUri, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder();
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ReadingDbContext>().Database.ExecuteSqlRawAsync(
+                """
+                create table if not exists readings (
+                    id integer primary key,
+                    value integer not null,
+                    created_at timestamp with time zone not null,
+                    updated_at timestamp with time zone null,
+                    is_deleted boolean not null,
+                    deleted_at timestamp with time zone null,
+                    version bigint not null
+                )
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostApplicationBuilder CreateHostBuilder()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString, Uri rabbitMqUri) => options
+        .AddHandlersFrom(typeof(StateStoredWithMessagingApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Reading).Assembly)
+        .UseEfCoreStateStore<ReadingDbContext>(connectionString)
+        .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(StateStoredWithMessagingApplication).Assembly;
+        });
 
     private async Task WaitForRoundTripAsync(Result<ReadingOperationResponse> result, int before, CancellationToken cancellationToken)
     {

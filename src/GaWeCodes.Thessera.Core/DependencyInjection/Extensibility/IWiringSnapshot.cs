@@ -37,6 +37,15 @@ public interface IWiringSnapshot
     bool ProvisionsInfrastructure { get; }
 
     /// <summary>
+    /// Gets a value indicating whether this host is a maintenance job that processes no message.
+    /// </summary>
+    /// <remarks>
+    /// The choice may follow an adapter's registration in the same callback, so an adapter reads it
+    /// from the registered snapshot when its services are resolved.
+    /// </remarks>
+    bool RunsAsMaintenanceJob { get; }
+
+    /// <summary>
     /// Gets the selected transport, or <see langword="null"/> when the host publishes nothing.
     /// </summary>
     IMessagingTransportAdapter? Transport { get; }

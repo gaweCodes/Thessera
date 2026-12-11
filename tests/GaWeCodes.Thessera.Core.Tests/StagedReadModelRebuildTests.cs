@@ -300,6 +300,32 @@ public sealed class StagedReadModelRebuildTests
         Assert.False(gate.HasMarker(CounterName));
     }
 
+    [Fact]
+    public async Task Rebuild_RunsFromAMaintenanceJob()
+    {
+        await using var provider = BuildProvider(withStaged: true, maintenanceJob: true);
+
+        await RebuildAsync(provider, Counter.Create(new CounterId(Guid.NewGuid())));
+
+        Assert.Contains("rebuilder:swap", provider.GetRequiredService<RebuildJournal>().Entries);
+        Assert.False(provider.GetRequiredService<FakeRebuildGate>().HasMarker(CounterName));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Recovery_IsLeftToTheServices_WhenTheHostIsAMaintenanceJob(bool maintenanceJob, bool recovers)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        Configure(builder.Services, withStaged: true, withClassic: false, withGate: true, maintenanceJob: maintenanceJob);
+        using var host = builder.Build();
+
+        var recovery = host.Services.GetServices<IHostedService>()
+            .Any(service => service.GetType().Name == "ReadModelRebuildRecovery");
+
+        Assert.Equal(recovers, recovery);
+    }
+
     private static DomainEventEnvelope Increment(IServiceProvider provider, CounterId counterId, long version) =>
         provider.GetRequiredService<DomainEventEnvelopeSerializer>().Wrap(
             new CounterIncremented(counterId, 1),
@@ -349,14 +375,14 @@ public sealed class StagedReadModelRebuildTests
         }
     }
 
-    private static ServiceProvider BuildProvider(bool withStaged, bool withClassic = false, bool withGate = true, bool withDeadLetters = false)
+    private static ServiceProvider BuildProvider(bool withStaged, bool withClassic = false, bool withGate = true, bool withDeadLetters = false, bool maintenanceJob = false)
     {
         var services = new ServiceCollection();
-        Configure(services, withStaged, withClassic, withGate, withDeadLetters);
+        Configure(services, withStaged, withClassic, withGate, withDeadLetters, maintenanceJob);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    private static void Configure(IServiceCollection services, bool withStaged, bool withClassic, bool withGate, bool withDeadLetters = false)
+    private static void Configure(IServiceCollection services, bool withStaged, bool withClassic, bool withGate, bool withDeadLetters = false, bool maintenanceJob = false)
     {
         services.AddLogging(logging => logging.AddFakeLogging());
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(DateTimeOffset.UnixEpoch));
@@ -384,7 +410,15 @@ public sealed class StagedReadModelRebuildTests
             services.AddScoped<IProjectionDeadLetterChannel, RecordingDeadLetterChannel>();
         }
 
-        services.AddThessera(options => options.AddDomainEventsFrom(typeof(CounterCreated).Assembly));
+        services.AddThessera(options =>
+        {
+            options.AddDomainEventsFrom(typeof(CounterCreated).Assembly);
+
+            if (maintenanceJob)
+            {
+                options.RunAsMaintenanceJob();
+            }
+        });
     }
 
     private sealed class RebuildJournal

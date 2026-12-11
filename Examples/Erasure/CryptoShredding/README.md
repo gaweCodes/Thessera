@@ -44,7 +44,7 @@ exists.
 
 The care context reads the encrypted name with the patients context's keys, through
 `UseGdprReadOnly`: it may read those keys but never create or delete one. It therefore starts only
-after the patients context, which creates the key store's schema.
+after the patients context's migration job, which creates the key store's schema.
 
 What the care context copies into its own store is encrypted again, under the patient's key: the
 care plan is state-stored with EF Core, and its `[PersonalData]` column is crypto-shredded as

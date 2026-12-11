@@ -52,6 +52,15 @@ message the first affected host prints at boot, or in the state-naming case, ins
 `InvalidCastException` on the first applied event. It applies regardless of which store or broker a
 tier picks.
 
+Every example that keeps its data in PostgreSQL starts the way a deployment would: a migration job
+first, then the service. Both build the same Thessera composition. The job adds
+`ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` and `RunAsMaintenanceJob()`,
+creates the example's own tables, and stops again. The service host keeps the default
+`InfrastructureProvisioning.Never` and only checks what the job created, as decided in
+[ADR 0049](../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md).
+In a deployment the two are separate processes, and the job runs once per release. The examples
+start both in one process for convenience.
+
 Tiers 3-6 and both MixedPersistence examples also show a read model kept apart from the write
 store: list queries read a small in-memory read model, filled by an
 `IReadModelRebuilder<TAggregate, TKey>` and its store's rebuild runner
@@ -61,10 +70,13 @@ MixedPersistence examples rebuild one read model per aggregate, each through its
 EventSourced rebuilds its read model without downtime instead: an
 `IStagedReadModelRebuilder<TAggregate, TKey>` fills a shadow beside the live rows and swaps it in,
 so a list query never sees a half-built model.
-Erasure rebuilds both of its read models the same way, at startup and on demand: the patient list
-is an EF Core table whose shadow `PostgresShadowTable<TContext, TReadModel>` fills and swaps in,
-and the menu can hold the rebuild before the swap to show the old list still served while the
-projections that arrive meanwhile are parked. ErasureWithMessaging rebuilds its read models at
+Erasure rebuilds both of its read models the same way, but at different moments. The patient list
+is an EF Core table whose shadow `PostgresShadowTable<TContext, TReadModel>` fills and swaps in. The
+migration job rebuilds it, so the table is current before the service starts and a service that is
+already running keeps serving it meanwhile. The reading list lives in memory, so the service
+rebuilds it when it starts. The menu rebuilds both on demand, and can hold the rebuild before the
+swap to show the old list still served while the projections that arrive meanwhile are parked.
+ErasureWithMessaging rebuilds its read models at
 startup only; from then on its projections keep them current, erasures included. CryptoShredding
 keeps no read model.
 

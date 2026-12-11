@@ -132,7 +132,9 @@ mapping. The event it raised to announce the removal is written to the outbox li
 The package does not run migrations for you. Use EF Core migrations for your own tables — the
 processed-command table included, once it is mapped — and let Wolverine build its message storage —
 say `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)` in the migration job only, and
-leave services on the default `Never`.
+leave services on the default `Never`. The job runs the service's composition with
+`RunAsMaintenanceJob()`, so it processes no message while it provisions
+([ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
 
 ### 4. Rebuild a read model when a projection changes
 

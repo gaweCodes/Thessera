@@ -406,6 +406,14 @@ Whether a host may create schema, exchanges and queues on its own:
 `InfrastructureProvisioning.Never` or `AtStartup`. A service normally says `Never` and leaves it to
 a migration job, so that starting a second instance cannot change the database.
 
+### Maintenance job
+
+A host that runs a service's composition without being one of its instances:
+`RunAsMaintenanceJob()`. It provisions what `ProvisionInfrastructure` allows and may run a staged
+rebuild, but processes no message and runs none of the service's background work. A migration job
+is the usual one — see
+[ADR 0049](architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md).
+
 ## Outcomes
 
 ### Result

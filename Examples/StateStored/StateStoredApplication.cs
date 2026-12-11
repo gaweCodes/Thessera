@@ -24,39 +24,16 @@ public sealed class StateStoredApplication : IAsyncDisposable
             ? DefaultConnectionString
             : connectionString;
 
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(StateStoredApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Reading).Assembly)
-            .UseEfCoreStateStore<ReadingDbContext>(selectedConnectionString)
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(options =>
-            {
-                options.Durability.Mode = DurabilityMode.Solo;
-                options.ApplicationAssembly = typeof(StateStoredApplication).Assembly;
-            }));
+        await RunMigrationJobAsync(selectedConnectionString, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder();
+        builder.AddThessera(options => Compose(options, selectedConnectionString));
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
 
         using var scope = host.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReadingDbContext>();
-        await context.Database.ExecuteSqlRawAsync(
-            """
-            create table if not exists readings (
-                id integer primary key,
-                value integer not null,
-                created_at timestamp with time zone not null,
-                updated_at timestamp with time zone null,
-                is_deleted boolean not null,
-                deleted_at timestamp with time zone null,
-                version bigint not null
-            )
-            """,
-            cancellationToken).ConfigureAwait(false);
-
         var maxId = (await context.Readings
             .AsNoTracking()
             .ToListAsync(cancellationToken)
@@ -103,6 +80,54 @@ public sealed class StateStoredApplication : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder();
+        builder.AddThessera(options => Compose(options, connectionString)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ReadingDbContext>().Database.ExecuteSqlRawAsync(
+                """
+                create table if not exists readings (
+                    id integer primary key,
+                    value integer not null,
+                    created_at timestamp with time zone not null,
+                    updated_at timestamp with time zone null,
+                    is_deleted boolean not null,
+                    deleted_at timestamp with time zone null,
+                    version bigint not null
+                )
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostApplicationBuilder CreateHostBuilder()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString) => options
+        .AddHandlersFrom(typeof(StateStoredApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Reading).Assembly)
+        .UseEfCoreStateStore<ReadingDbContext>(connectionString)
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(StateStoredApplication).Assembly;
+        });
 
     private async Task<Result<ReadingOperationResponse>> MutateAsync(
         ICommand<ReadingOperationResponse> command,

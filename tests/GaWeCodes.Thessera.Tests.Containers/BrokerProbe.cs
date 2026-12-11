@@ -63,6 +63,9 @@ public sealed class BrokerProbe(IConnection connection, IChannel channel) : IAsy
     public async Task<uint> MessageCountAsync(string queueName, CancellationToken cancellationToken) =>
         (await channel.QueueDeclarePassiveAsync(queueName, cancellationToken)).MessageCount;
 
+    public async Task<uint> ConsumerCountAsync(string queueName, CancellationToken cancellationToken) =>
+        (await channel.QueueDeclarePassiveAsync(queueName, cancellationToken)).ConsumerCount;
+
     public async Task RedeclareExchangeAsync(
         string exchangeName,
         string exchangeType,

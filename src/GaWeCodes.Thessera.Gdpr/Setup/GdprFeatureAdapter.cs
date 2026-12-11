@@ -127,7 +127,9 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
         services.AddSingleton<IDataSubjectKeyReader>(provider => provider.GetRequiredService<IDataSubjectKeyStore>());
         services.AddSingleton(provider => new DataSubjectKeys(
             provider.GetRequiredService<IDataSubjectKeyReader>(),
-            provider.GetRequiredService<IDataSubjectKeyStore>(),
+            provider.GetRequiredService<IWiringSnapshot>().RunsAsMaintenanceJob
+                ? null
+                : provider.GetRequiredService<IDataSubjectKeyStore>(),
             provider.GetRequiredService<TimeProvider>()));
 
         services.AddSingleton(new ErasureCommandFactory(_eraseCommand!));
@@ -140,6 +142,7 @@ internal sealed class GdprFeatureAdapter : IFeatureAdapter
         services.AddSingleton<IWolverineExtension>(_ => new GdprWolverineExtension());
         services.AddSingleton<IStartupCheck>(provider => new TombstoneReapplication(
             provider.GetRequiredService<IDataSubjectKeyStore>(),
+            provider.GetRequiredService<IWiringSnapshot>(),
             provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<TimeProvider>(),
             retention));

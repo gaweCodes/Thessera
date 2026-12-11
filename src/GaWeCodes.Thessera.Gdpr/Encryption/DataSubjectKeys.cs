@@ -22,7 +22,8 @@ internal sealed class DataSubjectKeys(IDataSubjectKeyReader reader, IDataSubject
         var key = store is not null
             ? store.GetOrCreateKey(subjectId)
             : reader.FindKey(subjectId) ?? throw new InvalidOperationException(
-                "A data subject has no key, and this host reads keys without owning them. Personal " +
+                "A data subject has no key, and this host reads keys without creating them — it either does " +
+                "not own them or runs as a maintenance job. Personal " +
                 "data of a subject can only be written once the service that owns the subject has created its key, " +
                 "and never after it was erased.");
 

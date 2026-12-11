@@ -1,4 +1,6 @@
 #nullable enable
+GaWeCodes.Thessera.Core.DependencyInjection.Extensibility.IWiringSnapshot.RunsAsMaintenanceJob.get -> bool
+GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions.RunAsMaintenanceJob() -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.ContainsAsync(System.Guid commandId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 GaWeCodes.Thessera.Core.Persistence.IProcessedCommandLog.PurgeAsync(System.DateTimeOffset processedBefore, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

@@ -1,5 +1,6 @@
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Core.Startup;
 using GaWeCodes.Thessera.Gdpr;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -70,6 +71,26 @@ public sealed class GdprWiringTests
             .UseGdpr(_ => new InMemoryKeyStore(), Retention, ForgetPatient.For)));
 
         Assert.Contains("UseGdprReadOnly", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMaintenanceJob_LeavesRetainedErasuresToItsService()
+    {
+        var store = new InMemoryKeyStore();
+        await store.EraseAsync("erased-subject", DateTimeOffset.UtcNow - (Retention * 2), TestContext.Current.CancellationToken);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddThessera(options => options
+            .UseGdpr(_ => store, Retention, ForgetPatient.For)
+            .RunAsMaintenanceJob());
+        await using var provider = services.BuildServiceProvider();
+
+        var reapplication = Assert.Single(
+            provider.GetServices<IStartupCheck>(),
+            check => check.GetType().Name == "TombstoneReapplication");
+        await reapplication.RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Single(await store.GetTombstonesAsync(TestContext.Current.CancellationToken));
     }
 
     private sealed record ForgetPatient(string SubjectId) : ICommand

@@ -36,23 +36,10 @@ public sealed class MixedPersistenceApplication : IAsyncDisposable
             ? DefaultConnectionString
             : connectionString;
 
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IAccountIdSequence, AccountIdSequence>();
-        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
-        builder.Services.AddSingleton<IReadingStreamCatalog>(_ => new ReadingStreamCatalog(selectedConnectionString));
-        builder.Services.AddSingleton<IAccountReadModelStore, AccountReadModelStore>();
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(MixedPersistenceApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Account).Assembly)
-            .UseEfCoreStateStore<AccountDbContext>(selectedConnectionString)
-            .UseMartenEventStore(selectedConnectionString, typeof(Reading))
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(options =>
-            {
-                options.Durability.Mode = DurabilityMode.Solo;
-                options.ApplicationAssembly = typeof(MixedPersistenceApplication).Assembly;
-            }));
+        await RunMigrationJobAsync(selectedConnectionString, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder(selectedConnectionString);
+        builder.AddThessera(options => Compose(options, selectedConnectionString));
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -60,19 +47,6 @@ public sealed class MixedPersistenceApplication : IAsyncDisposable
         using var scope = host.Services.CreateScope();
 
         var accountContext = scope.ServiceProvider.GetRequiredService<AccountDbContext>();
-        await accountContext.Database.ExecuteSqlRawAsync(
-            """
-            create table if not exists accounts (
-                id integer primary key,
-                balance numeric not null,
-                opened_at timestamp with time zone not null,
-                is_closed boolean not null,
-                closed_at timestamp with time zone null,
-                version bigint not null
-            )
-            """,
-            cancellationToken).ConfigureAwait(false);
-
         var maxAccountId = (await accountContext.Accounts
             .AsNoTracking()
             .ToListAsync(cancellationToken)
@@ -148,6 +122,57 @@ public sealed class MixedPersistenceApplication : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder(connectionString);
+        builder.AddThessera(options => Compose(options, connectionString)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AccountDbContext>().Database.ExecuteSqlRawAsync(
+                """
+                create table if not exists accounts (
+                    id integer primary key,
+                    balance numeric not null,
+                    opened_at timestamp with time zone not null,
+                    is_closed boolean not null,
+                    closed_at timestamp with time zone null,
+                    version bigint not null
+                )
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostApplicationBuilder CreateHostBuilder(string connectionString)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<IAccountIdSequence, AccountIdSequence>();
+        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
+        builder.Services.AddSingleton<IReadingStreamCatalog>(_ => new ReadingStreamCatalog(connectionString));
+        builder.Services.AddSingleton<IAccountReadModelStore, AccountReadModelStore>();
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString) => options
+        .AddHandlersFrom(typeof(MixedPersistenceApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Account).Assembly)
+        .UseEfCoreStateStore<AccountDbContext>(connectionString)
+        .UseMartenEventStore(connectionString, typeof(Reading))
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(MixedPersistenceApplication).Assembly;
+        });
 
     private async Task<Result<TResult>> MutateAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
         where TResult : notnull

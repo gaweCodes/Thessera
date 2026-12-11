@@ -85,6 +85,28 @@ public sealed class InfrastructureProvisioningTests
         Assert.False(transport.Exchanges[TestMessaging.ExchangeName].DeclarePassive);
     }
 
+    [Theory]
+    [InlineData(false, NodeRole.Serving)]
+    [InlineData(true, NodeRole.Warmup)]
+    public void AMaintenanceJob_IsAWarmupNode_WhateverItsCustomizationSays(bool maintenanceJob, NodeRole expected)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddThessera(options =>
+        {
+            options.AddDomainEventsFrom(typeof(FlushProbeStarted).Assembly);
+            options.UseMartenEventStore(ConnectionString)
+                .CustomizeWolverine(wolverine => wolverine.Durability.NodeRole = NodeRole.Serving);
+
+            if (maintenanceJob)
+            {
+                options.RunAsMaintenanceJob();
+            }
+        });
+        using var host = builder.Build();
+
+        Assert.Equal(expected, host.Services.GetRequiredService<WolverineOptions>().Durability.NodeRole);
+    }
+
     [Fact]
     public void TheBrokerTopologyCheck_IsNotRegisteredWithoutMessaging()
     {

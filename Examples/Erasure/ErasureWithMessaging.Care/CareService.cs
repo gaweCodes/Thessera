@@ -31,39 +31,13 @@ public sealed class CareService : IAsyncDisposable
         string exchangeName,
         CancellationToken cancellationToken = default)
     {
-        await EnsureDatabaseExistsAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        await RunMigrationJobAsync(connectionString, rabbitMqUri, exchangeName, cancellationToken).ConfigureAwait(false);
 
         var builder = Host.CreateApplicationBuilder();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(CareService).Assembly)
-            .AddDomainEventsFrom(typeof(CarePlan).Assembly)
-            .UseEfCoreStateStore<CareDbContext>(connectionString)
-            .UseWolverineMessaging(rabbitMqUri, exchangeName, ContextName)
-            .SubscribeToIntegrationEvents(EndpointName, typeof(CareService).Assembly, "patients.patient-registered", "patients.patient-erased")
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(wolverine =>
-            {
-                wolverine.Durability.Mode = DurabilityMode.Solo;
-                wolverine.ApplicationAssembly = typeof(CareService).Assembly;
-            }));
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri, exchangeName));
 
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
-
-        using (var scope = host.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<CareDbContext>().Database.ExecuteSqlRawAsync(
-                """
-                create table if not exists care_plans (
-                    id uuid primary key,
-                    note text null,
-                    opened_at timestamp with time zone not null,
-                    version bigint not null
-                )
-                """,
-                cancellationToken).ConfigureAwait(false);
-        }
-
         return new CareService(host);
     }
 
@@ -92,6 +66,47 @@ public sealed class CareService : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, Uri rabbitMqUri, string exchangeName, CancellationToken cancellationToken)
+    {
+        await EnsureDatabaseExistsAsync(connectionString, cancellationToken).ConfigureAwait(false);
+
+        var builder = Host.CreateApplicationBuilder();
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri, exchangeName)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CareDbContext>().Database.ExecuteSqlRawAsync(
+                """
+                create table if not exists care_plans (
+                    id uuid primary key,
+                    note text null,
+                    opened_at timestamp with time zone not null,
+                    version bigint not null
+                )
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString, Uri rabbitMqUri, string exchangeName) => options
+        .AddHandlersFrom(typeof(CareService).Assembly)
+        .AddDomainEventsFrom(typeof(CarePlan).Assembly)
+        .UseEfCoreStateStore<CareDbContext>(connectionString)
+        .UseWolverineMessaging(rabbitMqUri, exchangeName, ContextName)
+        .SubscribeToIntegrationEvents(EndpointName, typeof(CareService).Assembly, "patients.patient-registered", "patients.patient-erased")
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(CareService).Assembly;
+        });
 
     private static async Task EnsureDatabaseExistsAsync(string connectionString, CancellationToken cancellationToken)
     {

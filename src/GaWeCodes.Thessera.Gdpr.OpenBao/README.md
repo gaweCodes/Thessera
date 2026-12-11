@@ -59,7 +59,8 @@ path "transit/rewrap/thessera-patients"            { capabilities = ["update"] }
 path "transit/keys/thessera-patients"              { capabilities = ["read"] }
 ```
 
-A receiving service only unwraps:
+A receiving service only unwraps, and so does a migration job that runs as a maintenance job, since
+it never creates a key:
 
 ```hcl
 path "transit/decrypt/thessera-patients" { capabilities = ["update"] }

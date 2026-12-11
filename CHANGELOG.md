@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ThesseraOptions.RunAsMaintenanceJob()` runs the service's own composition as a migration job:
+  combined with `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)`, the host
+  provisions the stores, the broker and the key store, processes no message and runs none of the
+  service's background work. The service itself then keeps the default
+  `InfrastructureProvisioning.Never`. See
+  [ADR 0049](docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md).
+
+### Fixed
+
+- An EF Core state store with personal-data columns no longer builds a new EF Core internal service
+  provider for every host. A process that starts many hosts, such as a test run, no longer stops on
+  `ManyServiceProvidersCreatedWarning`.
+
 ## [2.0.0-rc.3] - 2026-12-10
 
 ### Added

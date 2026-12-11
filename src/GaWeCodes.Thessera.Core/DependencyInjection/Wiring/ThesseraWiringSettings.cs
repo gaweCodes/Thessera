@@ -11,6 +11,8 @@ internal sealed class ThesseraWiringSettings : IWiringSnapshot
 
     public ProvisioningSelection Provisioning { get; } = new();
 
+    public HostRoleSelection Role { get; } = new();
+
     public RuntimeActivation Runtime { get; } = new();
 
     public bool RequiresRuntime =>
@@ -19,6 +21,8 @@ internal sealed class ThesseraWiringSettings : IWiringSnapshot
     public bool PersistenceSelected => Persistence.IsSelected;
 
     public bool ProvisionsInfrastructure => Provisioning.ProvisionsInfrastructure;
+
+    public bool RunsAsMaintenanceJob => Role.RunsAsMaintenanceJob;
 
     public IMessagingTransportAdapter? Transport => Messaging.Transport;
 

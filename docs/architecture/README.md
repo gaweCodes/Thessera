@@ -240,6 +240,10 @@ What the picture is trying to make obvious:
   Why a parked projection that fails for a reason other than a transient fault is moved to the
   dead-letter storage instead of stopping the drain, and why the drain, unlike the live path, does
   not retry it in process first.
+- [0049 — A migration job runs the service's composition as a maintenance job](0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md).
+  Why processing messages is a choice of its own beside provisioning, what a maintenance job leaves
+  to its services, and why Wolverine's warm-up role carries it rather than switching the durability
+  agent off.
 
 ### How the repository is kept honest
 

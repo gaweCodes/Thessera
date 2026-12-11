@@ -103,6 +103,13 @@ of them would each hold half of the delivery guarantees.
   refreshes its mark, so the window counts from the last arrival, not the first. It runs once
   the host has started and then every hour, and only for a store whose host registers a
   domain-event policy; with dead-letter expiry turned off, marks are kept.
+- **The warm-up node role in a maintenance job**, when the host says `RunAsMaintenanceJob()`:
+  `Durability.NodeRole` is `NodeRole.Warmup`, so the message storage is still migrated and the
+  transports still declare their topology, but no application endpoint is listened to, no
+  durability agent runs and the purge above is skipped. It is set after `CustomizeWolverine`, so a
+  customization cannot turn the job back into a processing node. It relies on the default
+  `DurabilityMode.Balanced`; under `Solo`, Wolverine still polls scheduled messages — see
+  [ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md).
 - **Integration-event topics** on `Policies.AllSenders`, filtered to `IIntegrationEvent`. This is
   broker-neutral: `[IntegrationEventTopic]` takes effect on **any** transport, and a transport author
   contributes nothing to make it work.

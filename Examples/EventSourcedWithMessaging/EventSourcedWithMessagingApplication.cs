@@ -45,21 +45,10 @@ public sealed class EventSourcedWithMessagingApplication : IAsyncDisposable
             : workingDirectory;
         var queueName = $"{ContextName}.received-events.{Guid.NewGuid():N}";
 
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
-        builder.Services.AddSingleton<IReadingStreamCatalog>(_ => new ReadingStreamCatalog(selectedConnectionString));
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(EventSourcedWithMessagingApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Reading).Assembly)
-            .UseMartenEventStore(selectedConnectionString)
-            .UseWolverineMessaging(selectedRabbitMqUri, ExchangeName, ContextName)
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(options =>
-            {
-                options.Durability.Mode = DurabilityMode.Solo;
-                options.ApplicationAssembly = typeof(EventSourcedWithMessagingApplication).Assembly;
-            }));
+        await RunMigrationJobAsync(selectedConnectionString, selectedRabbitMqUri, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder(selectedConnectionString);
+        builder.AddThessera(options => Compose(options, selectedConnectionString, selectedRabbitMqUri));
 
         builder.Services.AddSingleton(new SentIntegrationEventReporter());
         builder.Services.AddSingleton(new ReceivedEventsLogWriter(Path.Combine(selectedWorkingDirectory, "received-events.log")));
@@ -152,6 +141,38 @@ public sealed class EventSourcedWithMessagingApplication : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, Uri rabbitMqUri, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder(connectionString);
+        builder.AddThessera(options => Compose(options, connectionString, rabbitMqUri)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostApplicationBuilder CreateHostBuilder(string connectionString)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddSingleton<IReadingIdSequence, ReadingIdSequence>();
+        builder.Services.AddSingleton<IReadingStreamCatalog>(_ => new ReadingStreamCatalog(connectionString));
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString, Uri rabbitMqUri) => options
+        .AddHandlersFrom(typeof(EventSourcedWithMessagingApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Reading).Assembly)
+        .UseMartenEventStore(connectionString)
+        .UseWolverineMessaging(rabbitMqUri, ExchangeName, ContextName)
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(EventSourcedWithMessagingApplication).Assembly;
+        });
 
     private async Task WaitForRoundTripAsync(Result<ReadingOperationResponse> result, int before, CancellationToken cancellationToken)
     {

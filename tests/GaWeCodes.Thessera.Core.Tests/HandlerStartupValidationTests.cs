@@ -1,5 +1,6 @@
 using AmbiguousRequestsFixture;
 using GaWeCodes.Thessera.Core.DependencyInjection;
+using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.Startup;
 using Microsoft.Extensions.DependencyInjection;
 using OrphanRequestsFixture;
@@ -51,6 +52,17 @@ public sealed class HandlerStartupValidationTests
         using var provider = BuildProvider(_ => { });
 
         Assert.Single(provider.GetServices<IStartupCheck>(), check => check.GetType().Name == "HandlerRegistrationCheck");
+    }
+
+    [Fact]
+    public void StartupValidation_IsSkippedByAMaintenanceJob_WhichHandlesNoRequest()
+    {
+        using var provider = BuildProvider(options => options
+            .AddHandlersFrom(typeof(OrphanCommand).Assembly)
+            .RunAsMaintenanceJob());
+
+        Assert.DoesNotContain(provider.GetServices<IStartupCheck>(), check => check.GetType().Name == "HandlerRegistrationCheck");
+        Assert.True(provider.GetRequiredService<IWiringSnapshot>().RunsAsMaintenanceJob);
     }
 
     [Fact]

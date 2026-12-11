@@ -289,7 +289,43 @@ public sealed class PersonalDataSerializationTests
         Assert.DoesNotContain(patient.Value.ToString(), refused.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AMaintenanceJob_RefusesToCreateAKeyEvenWhereItsServiceOwnsThem()
+    {
+        var store = new InMemoryKeyStore();
+        using var provider = MaintenanceJobProvider(store);
+        var patient = NewPatient();
+
+        Assert.Throws<InvalidOperationException>(() => Wrap(provider, new PatientRegistered(patient, "Ada Lovelace", null)));
+        Assert.Null(store.FindKey(patient.Value.ToString()));
+    }
+
+    [Fact]
+    public void AMaintenanceJob_WritesWithAKeyItsServiceCreated()
+    {
+        var store = new InMemoryKeyStore();
+        var patient = NewPatient();
+        _ = store.GetOrCreateKey(patient.Value.ToString());
+        var registered = new PatientRegistered(patient, "Ada Lovelace", null);
+        using var provider = MaintenanceJobProvider(store);
+
+        var envelope = Wrap(provider, registered);
+
+        Assert.DoesNotContain("Ada Lovelace", envelope.Payload, StringComparison.Ordinal);
+        Assert.Equal(registered.Name, Unwrap(provider, envelope).Name);
+    }
+
     private static PatientId NewPatient() => new(Guid.NewGuid());
+
+    private static ServiceProvider MaintenanceJobProvider(InMemoryKeyStore store)
+    {
+        var services = new ServiceCollection();
+        services.AddThessera(options => options
+            .AddDomainEventsFrom(typeof(PatientRegistered).Assembly)
+            .UseGdpr(_ => store, Retention, subjectId => new ForgetPatient(subjectId))
+            .RunAsMaintenanceJob());
+        return services.BuildServiceProvider();
+    }
 
     private static ServiceProvider OwningProvider(InMemoryKeyStore store)
     {

@@ -347,6 +347,12 @@ is decided in
   again once that command is handled. The start enqueues the commands and does not wait for them.
   Every instance that starts does this; idempotence makes it safe and the retention bounds its cost.
 - **Tombstones expire.** At start, tombstones past `tombstoneRetention` are deleted.
+- **A migration job leaves keys and erasures to its service.** A host that says
+  `RunAsMaintenanceJob()` reads keys but never creates one, and neither re-sends erase commands nor
+  deletes expired tombstones; the service does both at its next start. It still needs the master
+  key, but only to unwrap, and creates the schema when it says
+  `ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)`
+  ([ADR 0049](../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
 - **The key store is a record of subjects.** Its keys and tombstones hold pseudonymous ids, not the
   data, and both are deleted in time — but their existence, retention and backups belong in your
   records of processing.

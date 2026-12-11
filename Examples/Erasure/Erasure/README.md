@@ -71,9 +71,14 @@ patient survives there.
 - The patient list is an EF Core table, `patient_list`, with its own `PatientListDbContext`.
 - The reading list stays in memory.
 
-Both are rebuilt without downtime, at startup and from the console menu, by an
-`IStagedReadModelRebuilder` and its store's `RebuildWithoutDowntimeAsync`, as decided in
-[ADR 0046](../../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md). The
+Both are rebuilt without downtime by an `IStagedReadModelRebuilder` and its store's
+`RebuildWithoutDowntimeAsync`, as decided in
+[ADR 0046](../../../docs/architecture/0046-a-read-model-is-rebuilt-into-a-shadow-while-its-projections-are-parked.md).
+The patient list is rebuilt by the migration job, before the service host starts
+([ADR 0049](../../../docs/architecture/0049-a-migration-job-runs-the-services-composition-as-a-maintenance-job.md)).
+A table survives the process, so a service that is already running keeps serving the old list until
+the job swaps in the new one. The reading list lives only in memory, so the service rebuilds it when
+it starts. The console menu rebuilds both. The
 patient rebuilder fills a shadow table through `PostgresShadowTable<PatientListDbContext,
 PatientListRow>` and swaps it in by renaming the tables; the reading rebuilder fills an in-memory
 shadow and swaps the reference.

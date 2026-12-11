@@ -36,21 +36,11 @@ public sealed class ErasureApplication : IAsyncDisposable
             ? DefaultConnectionString
             : connectionString;
 
-        var builder = Host.CreateApplicationBuilder();
-        builder.Services.AddDbContext<PatientListDbContext>(options => options.UseNpgsql(selectedConnectionString));
+        await RunMigrationJobAsync(selectedConnectionString, cancellationToken).ConfigureAwait(false);
+
+        var builder = CreateHostBuilder(selectedConnectionString);
+        builder.AddThessera(options => Compose(options, selectedConnectionString));
         builder.Services.AddSingleton<SwapHold>();
-        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
-        builder.AddThessera(options => options
-            .AddHandlersFrom(typeof(ErasureApplication).Assembly)
-            .AddDomainEventsFrom(typeof(Patient).Assembly)
-            .UseEfCoreStateStore<ErasureDbContext>(selectedConnectionString)
-            .UseMartenEventStore(selectedConnectionString, typeof(Reading))
-            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
-            .CustomizeWolverine(wolverine =>
-            {
-                wolverine.Durability.Mode = DurabilityMode.Solo;
-                wolverine.ApplicationAssembly = typeof(ErasureApplication).Assembly;
-            }));
         builder.Services.AddScoped<PatientReadModelRebuilder>();
         builder.Services.Replace(ServiceDescriptor.Scoped<IStagedReadModelRebuilder<Patient, PatientId>>(provider =>
             new SwapHoldingRebuilder<Patient, PatientId>(
@@ -60,42 +50,8 @@ public sealed class ErasureApplication : IAsyncDisposable
         var host = builder.Build();
         await host.StartAsync(cancellationToken).ConfigureAwait(false);
 
-        using (var scope = host.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<ErasureDbContext>().Database.ExecuteSqlRawAsync(
-                """
-                create table if not exists patients (
-                    id uuid primary key,
-                    name text not null,
-                    registered_at timestamp with time zone not null,
-                    version bigint not null
-                );
-                create table if not exists patient_readings (
-                    id uuid primary key,
-                    patient_id uuid not null references patients (id) on delete cascade,
-                    assigned_at timestamp with time zone not null
-                );
-                create table if not exists thessera_processed_commands (
-                    command_id uuid primary key,
-                    processed_at timestamp with time zone not null
-                );
-                create index if not exists ix_thessera_processed_commands_processed_at
-                    on thessera_processed_commands (processed_at);
-                create table if not exists patient_list (
-                    id uuid primary key,
-                    name text not null,
-                    registered_at timestamp with time zone not null,
-                    reading_ids uuid[] not null,
-                    version bigint not null
-                );
-                create index if not exists ix_patient_list_registered_at
-                    on patient_list (registered_at)
-                """,
-                cancellationToken).ConfigureAwait(false);
-        }
-
         var application = new ErasureApplication(host);
-        await application.RebuildReadModelsAsync(cancellationToken).ConfigureAwait(false);
+        await application.RebuildReadingsAsync(cancellationToken).ConfigureAwait(false);
         return application;
     }
 
@@ -162,8 +118,8 @@ public sealed class ErasureApplication : IAsyncDisposable
 
     /// <summary>
     /// Rebuilds both read models without downtime: each is built into a shadow and swapped in, while
-    /// the live one keeps answering queries. Runs at startup, because the readings live only in memory,
-    /// and on demand after that.
+    /// the live one keeps answering queries. At startup the migration job rebuilds the patient list,
+    /// which is stored, and the service the readings, which live only in memory.
     /// </summary>
     public Task RebuildReadModelsAsync(CancellationToken cancellationToken = default) =>
         RebuildReadModelsAsync(static _ => Task.CompletedTask, cancellationToken);
@@ -189,10 +145,7 @@ public sealed class ErasureApplication : IAsyncDisposable
             hold.Set(null);
         }
 
-        await _host.Services
-            .GetRequiredService<EventSourcedReadModelRebuildRunner>()
-            .RebuildWithoutDowntimeAsync<Reading, ReadingId>(cancellationToken)
-            .ConfigureAwait(false);
+        await RebuildReadingsAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -200,6 +153,82 @@ public sealed class ErasureApplication : IAsyncDisposable
         await _host.StopAsync().ConfigureAwait(false);
         _host.Dispose();
     }
+
+    private static async Task RunMigrationJobAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        var builder = CreateHostBuilder(connectionString);
+        builder.AddThessera(options => Compose(options, connectionString)
+            .ProvisionInfrastructure(InfrastructureProvisioning.AtStartup)
+            .RunAsMaintenanceJob());
+
+        using var job = builder.Build();
+        await job.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        using (var scope = job.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ErasureDbContext>().Database.ExecuteSqlRawAsync(
+                """
+                create table if not exists patients (
+                    id uuid primary key,
+                    name text not null,
+                    registered_at timestamp with time zone not null,
+                    version bigint not null
+                );
+                create table if not exists patient_readings (
+                    id uuid primary key,
+                    patient_id uuid not null references patients (id) on delete cascade,
+                    assigned_at timestamp with time zone not null
+                );
+                create table if not exists thessera_processed_commands (
+                    command_id uuid primary key,
+                    processed_at timestamp with time zone not null
+                );
+                create index if not exists ix_thessera_processed_commands_processed_at
+                    on thessera_processed_commands (processed_at);
+                create table if not exists patient_list (
+                    id uuid primary key,
+                    name text not null,
+                    registered_at timestamp with time zone not null,
+                    reading_ids uuid[] not null,
+                    version bigint not null
+                );
+                create index if not exists ix_patient_list_registered_at
+                    on patient_list (registered_at)
+                """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        await job.Services
+            .GetRequiredService<StateStoredReadModelRebuildRunner<ErasureDbContext>>()
+            .RebuildWithoutDowntimeAsync<Patient, PatientId, PatientState>(cancellationToken)
+            .ConfigureAwait(false);
+
+        await job.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HostApplicationBuilder CreateHostBuilder(string connectionString)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddDbContext<PatientListDbContext>(options => options.UseNpgsql(connectionString));
+        builder.Services.AddSingleton<IReadingReadModelStore, ReadingReadModelStore>();
+        return builder;
+    }
+
+    private static ThesseraOptions Compose(ThesseraOptions options, string connectionString) => options
+        .AddHandlersFrom(typeof(ErasureApplication).Assembly)
+        .AddDomainEventsFrom(typeof(Patient).Assembly)
+        .UseEfCoreStateStore<ErasureDbContext>(connectionString)
+        .UseMartenEventStore(connectionString, typeof(Reading))
+        .CustomizeWolverine(wolverine =>
+        {
+            wolverine.Durability.Mode = DurabilityMode.Solo;
+            wolverine.ApplicationAssembly = typeof(ErasureApplication).Assembly;
+        });
+
+    private Task RebuildReadingsAsync(CancellationToken cancellationToken) =>
+        _host.Services
+            .GetRequiredService<EventSourcedReadModelRebuildRunner>()
+            .RebuildWithoutDowntimeAsync<Reading, ReadingId>(cancellationToken);
 
     private async Task<Result<TResult>> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken)
         where TResult : notnull
