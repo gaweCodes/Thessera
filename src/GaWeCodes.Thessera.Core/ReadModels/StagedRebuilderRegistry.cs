@@ -1,4 +1,3 @@
-using System.Reflection;
 using GaWeCodes.Thessera.Application.ReadModels;
 using GaWeCodes.Thessera.Core.Persistence;
 using GaWeCodes.Thessera.Domain.Aggregates;
@@ -9,12 +8,7 @@ namespace GaWeCodes.Thessera.Core.ReadModels;
 
 internal sealed class StagedRebuilderRegistry(IServiceCollection services)
 {
-    private static readonly MethodInfo AbortAllDefinition = typeof(StagedRebuilderRegistry).GetMethod(
-        nameof(AbortAllOfAsync),
-        BindingFlags.NonPublic | BindingFlags.Static)!;
-
-    private readonly Lazy<Dictionary<string, Func<IServiceProvider, CancellationToken, Task>>> _abortByAggregateName =
-        new(() => Build(services));
+    private readonly Lazy<Dictionary<string, RebuilderAborter>> _abortByAggregateName = new(() => Build(services));
 
     public IReadOnlyCollection<string> AggregateNames => _abortByAggregateName.Value.Keys;
 
@@ -23,11 +17,11 @@ internal sealed class StagedRebuilderRegistry(IServiceCollection services)
     public bool Contains(string aggregateName) => _abortByAggregateName.Value.ContainsKey(aggregateName);
 
     public Task AbortAllAsync(string aggregateName, IServiceProvider provider, CancellationToken cancellationToken) =>
-        _abortByAggregateName.Value[aggregateName](provider, cancellationToken);
+        _abortByAggregateName.Value[aggregateName].AbortAllAsync(provider, cancellationToken);
 
-    private static Dictionary<string, Func<IServiceProvider, CancellationToken, Task>> Build(IServiceCollection services)
+    private static Dictionary<string, RebuilderAborter> Build(IServiceCollection services)
     {
-        var aborts = new Dictionary<string, Func<IServiceProvider, CancellationToken, Task>>(StringComparer.Ordinal);
+        var aborts = new Dictionary<string, RebuilderAborter>(StringComparer.Ordinal);
 
         foreach (var serviceType in services.Select(static descriptor => descriptor.ServiceType).Distinct())
         {
@@ -40,21 +34,27 @@ internal sealed class StagedRebuilderRegistry(IServiceCollection services)
             var arguments = serviceType.GetGenericArguments();
             aborts.TryAdd(
                 EntityKeyFormatter.GetAggregateName(arguments[0]),
-                AbortAllDefinition
-                    .MakeGenericMethod(arguments)
-                    .CreateDelegate<Func<IServiceProvider, CancellationToken, Task>>());
+                (RebuilderAborter)Activator.CreateInstance(typeof(RebuilderAborter<,>).MakeGenericType(arguments))!);
         }
 
         return aborts;
     }
 
-    private static async Task AbortAllOfAsync<TAggregate, TKey>(IServiceProvider provider, CancellationToken cancellationToken)
+    private abstract class RebuilderAborter
+    {
+        public abstract Task AbortAllAsync(IServiceProvider provider, CancellationToken cancellationToken);
+    }
+
+    private sealed class RebuilderAborter<TAggregate, TKey> : RebuilderAborter
         where TAggregate : class, IAggregateRoot<TKey>
         where TKey : struct, IEntityKey, IEquatable<TKey>
     {
-        foreach (var rebuilder in provider.GetServices<IStagedReadModelRebuilder<TAggregate, TKey>>())
+        public override async Task AbortAllAsync(IServiceProvider provider, CancellationToken cancellationToken)
         {
-            await rebuilder.AbortAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var rebuilder in provider.GetServices<IStagedReadModelRebuilder<TAggregate, TKey>>())
+            {
+                await rebuilder.AbortAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 }

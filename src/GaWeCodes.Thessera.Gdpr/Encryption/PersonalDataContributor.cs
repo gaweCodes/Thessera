@@ -10,10 +10,7 @@ namespace GaWeCodes.Thessera.Gdpr.Encryption;
 
 internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSerializationContributor
 {
-    private static readonly MethodInfo CreateConverterDefinition =
-        typeof(PersonalDataContributor).GetMethod(nameof(CreateConverter), BindingFlags.NonPublic | BindingFlags.Static)!;
-
-    private static readonly ConcurrentDictionary<Type, Func<DataSubjectKeys, object?, JsonConverter>> ConverterFactories = new();
+    private static readonly ConcurrentDictionary<Type, ConverterFactory> ConverterFactories = new();
 
     public void Apply(JsonSerializerOptions options)
     {
@@ -22,9 +19,6 @@ internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSeria
         options.TypeInfoResolver = (options.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver())
             .WithAddedModifier(Encrypt);
     }
-
-    private static PersonalDataConverter<T> CreateConverter<T>(DataSubjectKeys keys, object? fallback) =>
-        new(keys, fallback);
 
     private static bool IsEncrypted(JsonPropertyInfo property) =>
         property.CustomConverter?.GetType() is { IsGenericType: true } converterType
@@ -50,9 +44,9 @@ internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSeria
 
             property.CustomConverter = ConverterFactories.GetOrAdd(
                 property.PropertyType,
-                static type => CreateConverterDefinition
-                    .MakeGenericMethod(type)
-                    .CreateDelegate<Func<DataSubjectKeys, object?, JsonConverter>>())(keys, marking.Fallback);
+                static type => (ConverterFactory)Activator.CreateInstance(
+                    typeof(ConverterFactory<>).MakeGenericType(type))!)
+                .Create(keys, marking.Fallback);
 
             encrypted = true;
         }
@@ -75,5 +69,16 @@ internal sealed class PersonalDataContributor(DataSubjectKeys keys) : IJsonSeria
             SubjectScope.Leave();
             onSerialized?.Invoke(instance);
         };
+    }
+
+    private abstract class ConverterFactory
+    {
+        public abstract JsonConverter Create(DataSubjectKeys keys, object? fallback);
+    }
+
+    private sealed class ConverterFactory<T> : ConverterFactory
+    {
+        public override JsonConverter Create(DataSubjectKeys keys, object? fallback) =>
+            new PersonalDataConverter<T>(keys, fallback);
     }
 }

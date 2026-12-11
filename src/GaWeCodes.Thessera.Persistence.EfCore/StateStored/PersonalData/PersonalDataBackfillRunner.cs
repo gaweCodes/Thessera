@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using GaWeCodes.Thessera.Core.DependencyInjection.Extensibility;
 using GaWeCodes.Thessera.Core.ReadModels;
 using Microsoft.EntityFrameworkCore;
@@ -28,12 +27,7 @@ public sealed class PersonalDataBackfillRunner<TContext>(IServiceScopeFactory sc
 {
     private const int MaxAttempts = 3;
 
-    private static readonly MethodInfo BackfillStateMethod = typeof(PersonalDataBackfillRunner<TContext>)
-        .GetMethod(nameof(BackfillStateAsync), BindingFlags.NonPublic | BindingFlags.Instance)!;
-
-    private static readonly ConcurrentDictionary<
-        Type,
-        Func<PersonalDataBackfillRunner<TContext>, string[], CancellationToken, Task<int>>> Backfillers = new();
+    private static readonly ConcurrentDictionary<Type, StateBackfiller> Backfillers = new();
 
     /// <summary>
     /// Encrypts every plaintext <c>[PersonalData]</c> column of every aggregate state the context maps.
@@ -69,13 +63,12 @@ public sealed class PersonalDataBackfillRunner<TContext>(IServiceScopeFactory sc
 
         foreach (var state in states)
         {
-            var backfill = Backfillers.GetOrAdd(
+            var backfiller = Backfillers.GetOrAdd(
                 state.ClrType,
-                static type => BackfillStateMethod
-                    .MakeGenericMethod(type)
-                    .CreateDelegate<Func<PersonalDataBackfillRunner<TContext>, string[], CancellationToken, Task<int>>>());
+                static type => (StateBackfiller)Activator.CreateInstance(
+                    typeof(StateBackfiller<>).MakeGenericType(typeof(TContext), type))!);
 
-            rewritten += await backfill(
+            rewritten += await backfiller.BackfillAsync(
                 this,
                 [.. state.FindPrimaryKey()!.Properties.Select(static key => key.Name)],
                 cancellationToken).ConfigureAwait(false);
@@ -150,5 +143,23 @@ public sealed class PersonalDataBackfillRunner<TContext>(IServiceScopeFactory sc
             {
             }
         }
+    }
+
+    private abstract class StateBackfiller
+    {
+        public abstract Task<int> BackfillAsync(
+            PersonalDataBackfillRunner<TContext> runner,
+            string[] keys,
+            CancellationToken cancellationToken);
+    }
+
+    private sealed class StateBackfiller<TState> : StateBackfiller
+        where TState : class
+    {
+        public override Task<int> BackfillAsync(
+            PersonalDataBackfillRunner<TContext> runner,
+            string[] keys,
+            CancellationToken cancellationToken) =>
+            runner.BackfillStateAsync<TState>(keys, cancellationToken);
     }
 }

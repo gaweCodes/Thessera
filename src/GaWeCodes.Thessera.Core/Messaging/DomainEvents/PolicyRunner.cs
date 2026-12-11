@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.ExceptionServices;
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.DomainEvents;
@@ -27,11 +26,7 @@ namespace GaWeCodes.Thessera.Core.Messaging.DomainEvents;
 /// </remarks>
 public sealed partial class PolicyRunner(IServiceProvider serviceProvider)
 {
-    private static readonly MethodInfo DecideDefinition =
-        typeof(PolicyRunner).GetMethod(nameof(Decide), BindingFlags.NonPublic | BindingFlags.Static)!;
-
-    private static readonly ConcurrentDictionary<Type, Func<IServiceProvider, IDomainEvent, DomainEventMetadata, List<DecidedCommand>>>
-        Deciders = new();
+    private static readonly ConcurrentDictionary<Type, PolicyDecider> Deciders = new();
 
     /// <summary>
     /// Runs every policy registered for this event and sends the commands they decide.
@@ -64,12 +59,12 @@ public sealed partial class PolicyRunner(IServiceProvider serviceProvider)
         ArgumentNullException.ThrowIfNull(domainEvent);
         ArgumentNullException.ThrowIfNull(metadata);
 
-        var decide = Deciders.GetOrAdd(
+        var decider = Deciders.GetOrAdd(
             domainEvent.GetType(),
-            static type => DecideDefinition.MakeGenericMethod(type)
-                .CreateDelegate<Func<IServiceProvider, IDomainEvent, DomainEventMetadata, List<DecidedCommand>>>());
+            static type => (PolicyDecider)Activator.CreateInstance(
+                typeof(PolicyDecider<>).MakeGenericType(type))!);
 
-        var commands = decide(serviceProvider, domainEvent, metadata);
+        var commands = decider.Decide(serviceProvider, domainEvent, metadata);
         var failures = new List<string>();
         var exceptions = new List<Exception>();
 
@@ -169,37 +164,48 @@ public sealed partial class PolicyRunner(IServiceProvider serviceProvider)
             "command {CommandId}, so this is a retry.")]
     private static partial void LogSkipped(ILogger logger, string commandName, string policyName, Guid eventId, Guid commandId);
 
-    private static List<DecidedCommand> Decide<TDomainEvent>(
-        IServiceProvider services,
-        IDomainEvent domainEvent,
-        DomainEventMetadata metadata)
-        where TDomainEvent : IDomainEvent
+    private readonly record struct DecidedCommand(ICommand Command, Type PolicyType, Guid Id);
+
+    private abstract class PolicyDecider
     {
-        var typedEvent = (TDomainEvent)domainEvent;
-        var commands = new List<DecidedCommand>();
-
-        foreach (var policy in services.GetServices<IDomainEventPolicy<TDomainEvent>>())
-        {
-            var policyType = policy.GetType();
-            var ordinals = new Dictionary<Type, int>();
-
-            foreach (var command in policy.Decide(typedEvent, metadata))
-            {
-                ArgumentNullException.ThrowIfNull(command);
-
-                var commandType = command.GetType();
-                var ordinal = ordinals.GetValueOrDefault(commandType);
-                ordinals[commandType] = ordinal + 1;
-
-                commands.Add(new DecidedCommand(
-                    command,
-                    policyType,
-                    PolicyCommandIdentity.For(metadata.EventId, policyType, commandType, ordinal)));
-            }
-        }
-
-        return commands;
+        public abstract List<DecidedCommand> Decide(
+            IServiceProvider services,
+            IDomainEvent domainEvent,
+            DomainEventMetadata metadata);
     }
 
-    private readonly record struct DecidedCommand(ICommand Command, Type PolicyType, Guid Id);
+    private sealed class PolicyDecider<TDomainEvent> : PolicyDecider
+        where TDomainEvent : IDomainEvent
+    {
+        public override List<DecidedCommand> Decide(
+            IServiceProvider services,
+            IDomainEvent domainEvent,
+            DomainEventMetadata metadata)
+        {
+            var typedEvent = (TDomainEvent)domainEvent;
+            var commands = new List<DecidedCommand>();
+
+            foreach (var policy in services.GetServices<IDomainEventPolicy<TDomainEvent>>())
+            {
+                var policyType = policy.GetType();
+                var ordinals = new Dictionary<Type, int>();
+
+                foreach (var command in policy.Decide(typedEvent, metadata))
+                {
+                    ArgumentNullException.ThrowIfNull(command);
+
+                    var commandType = command.GetType();
+                    var ordinal = ordinals.GetValueOrDefault(commandType);
+                    ordinals[commandType] = ordinal + 1;
+
+                    commands.Add(new DecidedCommand(
+                        command,
+                        policyType,
+                        PolicyCommandIdentity.For(metadata.EventId, policyType, commandType, ordinal)));
+                }
+            }
+
+            return commands;
+        }
+    }
 }
