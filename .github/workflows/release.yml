@@ -8,63 +8,32 @@ permissions:
   contents: read
 
 jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
   release:
-    runs-on: ubuntu-latest
+    needs: build
+    runs-on: [self-hosted, linux, thessera]
     environment: release
     permissions:
+      contents: read
       id-token: write
-    env:
-      THESSERA_REQUIRE_CONTAINERS: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Restore
-        run: dotnet restore Thessera.slnx
-
-      - name: Build
-        run: dotnet build Thessera.slnx --no-restore --configuration Release
-
-      - name: Test
-        run: >
-          dotnet test --solution Thessera.slnx --no-build --configuration Release
-          -- --report-xunit-trx --report-xunit-trx-filename test-results.trx
-
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-test-results
-          path: "**/test-results.trx"
-          retention-days: 14
-
-      - name: Pack
-        run: dotnet pack Thessera.slnx --no-build --configuration Release --output ./artifacts
-
-      - name: Resolve package version
-        id: version
-        run: |
-          version=$(dotnet msbuild src/GaWeCodes.Thessera.Domain/GaWeCodes.Thessera.Domain.csproj -t:Build -getProperty:PackageVersion -verbosity:quiet)
-          echo "Resolved package version: $version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - name: Refuse a tag that does not resolve to itself
-        if: github.ref_name != format('v{0}', steps.version.outputs.version)
+        if: github.ref_name != format('v{0}', needs.build.outputs.version)
         run: |
-          echo "::error::Tag ${{ github.ref_name }} resolved to package version ${{ steps.version.outputs.version }} instead of matching itself. This happens when the tag is unreachable (shallow clone, wrong prefix) and MinVer falls back to 0.0.0-alpha.0. Refusing to publish."
+          echo "::error::Tag ${{ github.ref_name }} resolved to package version ${{ needs.build.outputs.version }} instead of matching itself. This happens when the tag is unreachable (shallow clone, wrong prefix) and MinVer falls back to 0.0.0-alpha.0. Refusing to publish."
           exit 1
 
       - name: Refuse a stable release the public surface does not allow
-        if: ${{ !contains(steps.version.outputs.version, '-') }}
+        if: ${{ !contains(needs.build.outputs.version, '-') }}
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           pending=$(git ls-files -- 'src/*/PublicAPI.Unshipped.txt' 'src/*/AnalyzerReleases.Unshipped.md' \
             | while read -r file; do
@@ -137,12 +106,11 @@ jobs:
             exit 1
           fi
 
-      - name: Upload packages
-        uses: actions/upload-artifact@v7
+      - name: Download the tested packages
+        uses: actions/download-artifact@v8
         with:
-          name: release-packages
-          path: ./artifacts/*.nupkg
-          retention-days: 90
+          name: packages
+          path: ./artifacts
 
       - name: NuGet login (OIDC to short-lived API key)
         uses: NuGet/login@v1

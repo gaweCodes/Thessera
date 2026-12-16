@@ -19,19 +19,23 @@ number to edit anywhere in the repository.
 3. Push that change to `main` through the normal pull request path and get it merged.
 4. From `main`, create **one** annotated tag: `git tag -a v1.2.3 -m "v1.2.3"`, then
    `git push origin v1.2.3`.
-5. The tag push triggers `release.yml`: it restores, builds, runs the full test suite with
-   containers required, packs, and refuses to continue if the resolved package version does not
-   match the tag itself. For a stable tag it also refuses an unshipped entry that was not promoted,
-   and a version number too small for how `PublicAPI.Shipped.txt` and `AnalyzerReleases.Shipped.md`
-   changed since the last stable tag. Then it publishes every package to nuget.org through Trusted
-   Publishing.
+5. The tag push triggers `release.yml`, which runs on the home server, so the server has to be on
+   ([ADR 0051](docs/architecture/0051-main-and-releases-are-built-on-the-home-server.md)). Its job
+   `build` calls `build.yml`: it restores, builds, runs the full test suite with containers
+   required and packs. Its job `release` then refuses to continue if the resolved package version
+   does not match the tag itself. For a stable tag it also refuses an unshipped entry that was not
+   promoted, and a version number too small for how `PublicAPI.Shipped.txt` and
+   `AnalyzerReleases.Shipped.md` changed since the last stable tag. After the approval of the
+   environment `release` it publishes the packages that job `build` tested to nuget.org through
+   Trusted Publishing.
 6. Watch the `release` workflow run to completion, then open each package's nuget.org page and
    confirm the new version, the README, and the license are what you expect. A published version
    can be unlisted but never deleted, so this check happens after every release, not only the
    first one.
 
 Nothing is ever packed or pushed from a local machine; `release.yml` is the only path to
-nuget.org.
+nuget.org. If the server was off, a waiting job is cancelled after a day; start it again with
+"Re-run jobs" on the same run once the server is back, rather than moving the tag.
 
 ## Prereleases
 
@@ -46,6 +50,8 @@ stable version exists. SemVer orders `preview` before `rc`, and both before the 
   `release.yml` and the GitHub environment `release`.
 - A GitHub environment named `release` (`Settings > Environments`) that the `release` job runs
   under; add required reviewers there if a manual approval gate before publishing is wanted.
+- The self-hosted runner and the repository's Actions settings, which allow `NuGet/login`, as
+  described in [`docs/continuous-integration.md`](docs/continuous-integration.md).
 - The `NUGET_USER` repository or environment secret, holding the nuget.org username (not email)
   used by the Trusted Publishing login step.
 - The `GaWeCodes.` package ID prefix reserved on nuget.org before the first package under that

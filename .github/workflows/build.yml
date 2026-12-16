@@ -3,16 +3,22 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
+  workflow_call:
+    outputs:
+      version:
+        description: The package version the build resolved.
+        value: ${{ jobs.build.outputs.version }}
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted","linux","thessera"]') || 'ubuntu-latest' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       THESSERA_REQUIRE_CONTAINERS: "1"
     steps:
@@ -22,6 +28,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET
+        if: runner.environment == 'github-hosted'
         uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -63,15 +70,9 @@ jobs:
           echo "Resolved package version: $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Refuse an untagged release build
-        if: startsWith(github.ref, 'refs/tags/v') && startsWith(steps.version.outputs.version, '0.0.0')
-        run: |
-          echo "::error::Tag ${{ github.ref_name }} resolved to package version ${{ steps.version.outputs.version }}, the MinVer fallback used when no reachable tag is found. Refusing to produce packages for publishing from this build."
-          exit 1
-
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:
           name: packages
           path: ./artifacts/*.nupkg
-          retention-days: 14
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 90 || 14 }}

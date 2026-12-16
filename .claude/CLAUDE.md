@@ -30,6 +30,11 @@ the Microsoft.Testing.Platform mode of `dotnet test`, which takes the solution a
 `THESSERA_REQUIRE_CONTAINERS=1` to make the Testcontainers-backed tests fail rather than skip when
 no Docker daemon is reachable; the workflows always set it.
 
+Pushes to `main` and version tags build on a self-hosted runner on the owner's home server; pull
+requests build on GitHub ([ADR 0051](../docs/architecture/0051-main-and-releases-are-built-on-the-home-server.md),
+[`docs/continuous-integration.md`](../docs/continuous-integration.md)). A workflow step there must
+not print, list or remove anything it did not create, since the server hosts other systems.
+
 Every dependency version lives in `Directory.Packages.props` — a `.csproj` writes
 `<PackageReference Include="..." />` with no `Version`. Only the SDK pin in `global.json` sits
 elsewhere. `Examples/` deliberately opts out: its projects pin the Thessera family to

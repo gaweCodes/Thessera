@@ -274,6 +274,9 @@ What the picture is trying to make obvious:
 - [0026 — A relaxed rule is scoped to its cause](0026-a-relaxed-rule-is-scoped-to-its-cause.md).
   Where an analyzer exception belongs — a scope's `.editorconfig` or the member itself — and why
   MSBuild's own warnings fail the build on CI only.
+- [0051 — Pushes to `main` and releases are built on the home server](0051-main-and-releases-are-built-on-the-home-server.md).
+  Why pull requests stay on GitHub, why a tag is built once and its tested packages are the ones
+  published, and what keeps the server from running anything but `main` and tags.
 
 ## Format
 
