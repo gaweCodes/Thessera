@@ -54,18 +54,30 @@ The runner runs `~/runner-hooks/thessera-job-started.sh` before every job and st
 it exits with 0. It lives outside the runner's folder and the repository, so no pull request or
 branch can change it.
 
+Exiting with 1 alone would not be enough: the runner still runs every step the workflow marks with
+`if: always()`, and a branch can add such a step. So on a refusal the hook also ends the process
+that runs the job, `Runner.Worker`, at once, and no step runs at all. GitHub then shows no log for
+the job, so the hook writes the refusal to the server's journal as well.
+
 ```bash
 #!/usr/bin/env bash
 case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
   push:refs/heads/main | push:refs/tags/v*) exit 0 ;;
 esac
-echo "This runner serves only pushes to main and v* tags, not ${GITHUB_EVENT_NAME:-?} on ${GITHUB_REF:-?}." >&2
+message="This runner serves only pushes to main and v* tags, not ${GITHUB_EVENT_NAME:-?} on ${GITHUB_REF:-?}."
+echo "$message" >&2
+logger -t thessera-job-started "$message"
+if [ "$(ps -o comm= -p "$PPID")" = Runner.Worker ]; then
+  kill -KILL "$PPID"
+fi
 exit 1
 ```
 
 Make it executable with `chmod 755`. To test it, run it with
 `GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main` (exit 0) and with
-`GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/pull/1/merge` (exit 1).
+`GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/pull/1/merge` (exit 1, and
+`journalctl -t thessera-job-started -n 1` shows the refusal). Started from a shell, the hook ends no
+process.
 
 ## Repository settings
 
@@ -89,9 +101,10 @@ so that file keeps its name.
 - **A job waits and nothing starts.** The runner is offline or busy. Check
   `sudo ./svc.sh status` in `~/actions-runner-thessera`. A job waits up to a day for a runner and is
   then cancelled; start it again with "Re-run jobs" on the same run.
-- **The job fails at once with "This runner serves only pushes to main and v\* tags".** The hook
-  refused the event. Only a push to `main` or to a `v*` tag may use the runner; a workflow that asks
-  for the label `thessera` on another event is a mistake in that workflow.
+- **A job fails within seconds, still at "Set up job", with no log.** The hook refused the event
+  and ended the job; `journalctl -t thessera-job-started` on the server says why. Only a push to
+  `main` or to a `v*` tag may use the runner; a workflow that asks for the label `thessera` on
+  another event is a mistake in that workflow.
 - **`dotnet` is not found, or the wrong SDK is used.** Check `DOTNET_ROOT` in `.env` and the paths
   in `.path`; both are read when the service starts, so restart it after a change.
 - **Containers or volumes are left behind.** The tests start only their own containers, which
