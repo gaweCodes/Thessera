@@ -15,7 +15,6 @@ GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler.Handle
 GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.PolicyEnvelopeHandler.PolicyEnvelopeHandler(GaWeCodes.Thessera.Core.Messaging.DomainEvents.PolicyRunner! policyRunner, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer! serializer) -> void
 GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler
 GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler.Handle(GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionEnvelope! envelope, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler.ProjectionEnvelopeHandler(GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionRunner! projectionRunner, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer! serializer) -> void
 GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter
 GaWeCodes.Thessera.Wolverine.Messaging.Transport.IWolverineMessagingTransport
 GaWeCodes.Thessera.Wolverine.Messaging.Transport.IWolverineMessagingTransport.Configure(Wolverine.WolverineOptions! options, bool provisionInfrastructure) -> void
@@ -28,3 +27,6 @@ static GaWeCodes.Thessera.Wolverine.DependencyInjection.Wiring.WolverineRuntimeR
 static GaWeCodes.Thessera.Wolverine.Diagnostics.DeadLetterHealthCheckRegistration.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 static GaWeCodes.Thessera.Wolverine.Messaging.IntegrationEvents.OwnContextIntegrationEventFilter.Before(Wolverine.Envelope! envelope, GaWeCodes.Thessera.Core.Messaging.IntegrationEvents.IntegrationEventSourceContext! source, Microsoft.Extensions.Logging.ILogger! logger) -> Wolverine.HandlerContinuation
 static GaWeCodes.Thessera.WolverineRuntimeOptionsExtensions.CustomizeWolverine(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, System.Action<Wolverine.WolverineOptions!>! customize) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+GaWeCodes.Thessera.Wolverine.Persistence.ProcessedCommandRetentionRegistration
+static GaWeCodes.Thessera.Wolverine.Persistence.ProcessedCommandRetentionRegistration.Register(GaWeCodes.Thessera.Core.Persistence.PersistenceRegistrationContext! context) -> void
+GaWeCodes.Thessera.Wolverine.Messaging.DomainEvents.ProjectionEnvelopeHandler.ProjectionEnvelopeHandler(GaWeCodes.Thessera.Core.Messaging.DomainEvents.ProjectionRunner! projectionRunner, GaWeCodes.Thessera.Core.Messaging.DomainEvents.DomainEventEnvelopeSerializer! serializer, GaWeCodes.Thessera.Core.ReadModels.ProjectionParking! parking) -> void

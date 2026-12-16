@@ -4,3 +4,4 @@ static GaWeCodes.Thessera.MartenEventStoreExtensions.UseMartenEventStore(this Ga
 GaWeCodes.Thessera.Persistence.Marten.ReadModels.EventSourcedReadModelRebuildRunner
 GaWeCodes.Thessera.Persistence.Marten.ReadModels.EventSourcedReadModelRebuildRunner.EventSourcedReadModelRebuildRunner(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory) -> void
 GaWeCodes.Thessera.Persistence.Marten.ReadModels.EventSourcedReadModelRebuildRunner.RebuildAsync<TAggregate, TKey>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+GaWeCodes.Thessera.Persistence.Marten.ReadModels.EventSourcedReadModelRebuildRunner.RebuildWithoutDowntimeAsync<TAggregate, TKey>(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

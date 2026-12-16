@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-16
+
+The second stable release. No code changed since `2.0.0-rc.5`; the public surface and the analyzer
+rules of the prereleases are now promoted to the shipped files
+([ADR 0025](docs/architecture/0025-a-stable-release-promotes-the-public-surface.md)). What 2.0
+brings over 1.0 is summarized below, and the prerelease sections that follow give the details,
+including the steps an upgrade needs.
+
+- **Breaking, personal data and erasure.** `IDataSubjectEraser`, `IDataSubjectKeyCheck` and
+  `DataSubjectErasedException` moved to `GaWeCodes.Thessera.Application.Privacy`; a command that
+  writes personal data for an erased data subject ends in a `NotFound` failure instead of throwing.
+  `UseGdpr` and `UseGdprReadOnly` take a factory for the `IMasterKey`, the key store keeps wrapped
+  keys as text with the version of the master key, and a `[PersonalData]` property needs a setter.
+- **Breaking, domain-event policies.** An EF Core host that registers a policy maps the
+  processed-command table with `MapThesseraProcessedCommands()`, and Marten keeps its own in
+  `thessera_marten_processed_commands`.
+- **Master key.** The master key is an `IMasterKey` the host supplies and can rotate;
+  `GaWeCodes.Thessera.Gdpr.OpenBao` keeps it in OpenBao Transit.
+- **Retried policies.** A retried domain-event policy skips the commands that already committed.
+- **Read models.** A read model can be rebuilt without downtime, into a shadow that is swapped in.
+- **Migration jobs.** `RunAsMaintenanceJob()` runs the service's composition as a migration job, and
+  `UseKeyedPseudonyms` checks its secrets when the host starts instead of when it is called.
+- **Analyzer rules.** `THSS0011` fails the build when an aggregate raises an event its state has no
+  `Apply` case for, and `THSS0012` warns on a policy whose constructor takes a dependency other than
+  a logger.
+
 ## [2.0.0-rc.5] - 2026-12-11
 
 ### Fixed
@@ -653,7 +679,8 @@ prints at startup, and the lower bounds of the dependencies the packages declare
 
 - No `InternalsVisibleTo` is used by any package.
 
-[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.5...main
+[Unreleased]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0...main
+[2.0.0]: https://github.com/GaWeCodes/Thessera/compare/v1.0.0...v2.0.0
 [2.0.0-rc.5]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.4...v2.0.0-rc.5
 [2.0.0-rc.4]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.3...v2.0.0-rc.4
 [2.0.0-rc.3]: https://github.com/GaWeCodes/Thessera/compare/v2.0.0-rc.2...v2.0.0-rc.3

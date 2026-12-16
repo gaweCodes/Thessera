@@ -14,3 +14,12 @@ THSS0007 | Thessera.Design | Error | Command handler whose constructor injects `
 THSS0008 | Thessera.Design | Error | Command handler whose constructor injects an EF Core `DbContext`-derived type or a Marten `IDocumentSession` directly, instead of only `IRepository<TAggregate, TKey>`.
 THSS0009 | Thessera.Design | Error | Call to `RaiseEvent` on an aggregate or child entity whose argument is a domain event implementing `IRetiredDomainEvent<TSuccessor>`.
 THSS0010 | Thessera.Design | Error | Command handler whose constructor injects `ISender`, `IServiceProvider` or `IServiceScopeFactory`, any of which can dispatch another command or query from inside the command.
+
+## Release 2.0.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+THSS0011 | Thessera.Design | Error | `RaiseEvent` whose event type has no case in the `Apply` of the root aggregate state that folds it.
+THSS0012 | Thessera.Design | Warning | Domain-event policy whose constructor takes a dependency other than a logger, through which `Decide` could decide different commands on a retry.

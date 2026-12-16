@@ -1,8 +1,4 @@
 #nullable enable
-GaWeCodes.Thessera.Gdpr.DataSubjectErasedException
-GaWeCodes.Thessera.Gdpr.DataSubjectErasedException.DataSubjectErasedException() -> void
-GaWeCodes.Thessera.Gdpr.DataSubjectErasedException.DataSubjectErasedException(string! message) -> void
-GaWeCodes.Thessera.Gdpr.DataSubjectErasedException.DataSubjectErasedException(string! message, System.Exception! innerException) -> void
 GaWeCodes.Thessera.Gdpr.DataSubjectTombstone
 GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.<Clone>$() -> GaWeCodes.Thessera.Gdpr.DataSubjectTombstone!
 GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.DataSubjectTombstone(string! SubjectId, System.DateTimeOffset ErasedAt) -> void
@@ -22,12 +18,6 @@ GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.SubjectId.init -> void
 GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler
 GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler.EraseDataSubjectHandler(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes) -> void
 GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubjectHandler.Handle(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject! message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-GaWeCodes.Thessera.Gdpr.IDataSubjectEraser
-GaWeCodes.Thessera.Gdpr.IDataSubjectEraser.EraseAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-GaWeCodes.Thessera.Gdpr.IDataSubjectEraser.EraseAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck
-GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck.HasKeyAsync(GaWeCodes.Thessera.Domain.Entities.IEntityKey! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
-GaWeCodes.Thessera.Gdpr.IDataSubjectKeyCheck.HasKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader.FindKey(string! subjectId) -> byte[]?
 GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader.FindKeyAsync(string! subjectId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]?>
@@ -47,8 +37,51 @@ static GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.operator !=(GaWeCodes.Thesse
 static GaWeCodes.Thessera.Gdpr.DataSubjectTombstone.operator ==(GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? left, GaWeCodes.Thessera.Gdpr.DataSubjectTombstone? right) -> bool
 static GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.operator !=(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? left, GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? right) -> bool
 static GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject.operator ==(GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? left, GaWeCodes.Thessera.Gdpr.Erasure.EraseDataSubject? right) -> bool
-static GaWeCodes.Thessera.GdprExtensions.UseGdpr(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, string! keyStoreConnectionString, string! masterKey, System.TimeSpan tombstoneRetention, System.Func<string!, GaWeCodes.Thessera.Application.Cqrs.ICommand!>! eraseCommand) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
 static GaWeCodes.Thessera.GdprExtensions.UseGdpr(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, System.Func<System.IServiceProvider!, GaWeCodes.Thessera.Gdpr.IDataSubjectKeyStore!>! keyStore, System.TimeSpan tombstoneRetention, System.Func<string!, GaWeCodes.Thessera.Application.Cqrs.ICommand!>! eraseCommand) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
-static GaWeCodes.Thessera.GdprExtensions.UseGdprReadOnly(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, string! keyStoreConnectionString, string! masterKey) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
 static GaWeCodes.Thessera.GdprExtensions.UseGdprReadOnly(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, System.Func<System.IServiceProvider!, GaWeCodes.Thessera.Gdpr.IDataSubjectKeyReader!>! keyReader) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
 static GaWeCodes.Thessera.GdprExtensions.UseKeyedPseudonyms(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, int currentSecretVersion, System.Collections.Generic.IReadOnlyDictionary<int, string!>! secrets) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey.CreateKey(string! subjectId, System.Span<byte> key) -> GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey.DevelopmentMasterKey(string! key, Microsoft.Extensions.Hosting.IHostEnvironment! environment) -> void
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey.GetVersionsAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Gdpr.MasterKeyVersions!>!
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey.RewrapAsync(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!>!
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey.Unwrap(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped) -> byte[]!
+GaWeCodes.Thessera.Gdpr.DevelopmentMasterKey.UnwrapAsync(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]!>
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyRewrapper
+GaWeCodes.Thessera.Gdpr.IDataSubjectKeyRewrapper.RewrapAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
+GaWeCodes.Thessera.Gdpr.IMasterKey
+GaWeCodes.Thessera.Gdpr.IMasterKey.CreateKey(string! subjectId, System.Span<byte> key) -> GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!
+GaWeCodes.Thessera.Gdpr.IMasterKey.GetVersionsAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Gdpr.MasterKeyVersions!>!
+GaWeCodes.Thessera.Gdpr.IMasterKey.RewrapAsync(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!>!
+GaWeCodes.Thessera.Gdpr.IMasterKey.Unwrap(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped) -> byte[]!
+GaWeCodes.Thessera.Gdpr.IMasterKey.UnwrapAsync(string! subjectId, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey! wrapped, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<byte[]!>
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.<Clone>$() -> GaWeCodes.Thessera.Gdpr.MasterKeyVersions!
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.Deconstruct(out int Latest, out int OldestDecryptable) -> void
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.Equals(GaWeCodes.Thessera.Gdpr.MasterKeyVersions? other) -> bool
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.Latest.get -> int
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.Latest.init -> void
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.MasterKeyVersions(int Latest, int OldestDecryptable) -> void
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.OldestDecryptable.get -> int
+GaWeCodes.Thessera.Gdpr.MasterKeyVersions.OldestDecryptable.init -> void
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.<Clone>$() -> GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey!
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.Ciphertext.get -> string!
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.Ciphertext.init -> void
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.Deconstruct(out string! Ciphertext, out int MasterKeyVersion) -> void
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.Equals(GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey? other) -> bool
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.MasterKeyVersion.get -> int
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.MasterKeyVersion.init -> void
+GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.WrappedDataSubjectKey(string! Ciphertext, int MasterKeyVersion) -> void
+override GaWeCodes.Thessera.Gdpr.MasterKeyVersions.Equals(object? obj) -> bool
+override GaWeCodes.Thessera.Gdpr.MasterKeyVersions.GetHashCode() -> int
+override GaWeCodes.Thessera.Gdpr.MasterKeyVersions.ToString() -> string!
+override GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.Equals(object? obj) -> bool
+override GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.GetHashCode() -> int
+override GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.ToString() -> string!
+static GaWeCodes.Thessera.Gdpr.MasterKeyVersions.operator !=(GaWeCodes.Thessera.Gdpr.MasterKeyVersions? left, GaWeCodes.Thessera.Gdpr.MasterKeyVersions? right) -> bool
+static GaWeCodes.Thessera.Gdpr.MasterKeyVersions.operator ==(GaWeCodes.Thessera.Gdpr.MasterKeyVersions? left, GaWeCodes.Thessera.Gdpr.MasterKeyVersions? right) -> bool
+static GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.operator !=(GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey? left, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey? right) -> bool
+static GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey.operator ==(GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey? left, GaWeCodes.Thessera.Gdpr.WrappedDataSubjectKey? right) -> bool
+static GaWeCodes.Thessera.GdprExtensions.UseGdpr(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, string! keyStoreConnectionString, System.Func<System.IServiceProvider!, GaWeCodes.Thessera.Gdpr.IMasterKey!>! masterKey, System.TimeSpan tombstoneRetention, System.Func<string!, GaWeCodes.Thessera.Application.Cqrs.ICommand!>! eraseCommand) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
+static GaWeCodes.Thessera.GdprExtensions.UseGdprReadOnly(this GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions! options, string! keyStoreConnectionString, System.Func<System.IServiceProvider!, GaWeCodes.Thessera.Gdpr.IMasterKey!>! masterKey) -> GaWeCodes.Thessera.Core.DependencyInjection.ThesseraOptions!
