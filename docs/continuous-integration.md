@@ -39,14 +39,19 @@ Setting it up on a Debian server:
    ```bash
    cd ~/actions-runner-thessera
    grep -q '^DOTNET_ROOT=' .env || echo "DOTNET_ROOT=$HOME/.dotnet" >> .env
-   echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$HOME/runner-hooks/thessera-job-started.sh" >> .env
+   grep -q '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' .env || echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$HOME/runner-hooks/thessera-job-started.sh" >> .env
    cat .env .path
    ```
 
-6. Install and start the service: `sudo ./svc.sh install "$USER"`, `sudo ./svc.sh start`,
-   `sudo ./svc.sh status`.
+6. Only now install and start the service, so that it never takes a job without the hook:
+   `sudo ./svc.sh install "$USER"`, `sudo ./svc.sh start`, `sudo ./svc.sh status`.
 7. Check that the runner shows as **Idle** under `Settings > Actions > Runners`, with the labels
    `self-hosted`, `Linux`, `X64` and `thessera`.
+
+After the server is rebuilt or the runner is set up again, registering it with GitHub does not bring
+the hook back: its line is in the runner's `.env`, which a new runner does not have. Without that line
+the runner works without any warning but takes jobs from every event. Go through the steps again, in
+this order, even if `~/runner-hooks` was restored from a backup.
 
 ## The job-started hook
 
