@@ -3,7 +3,8 @@
 This file is the single entry point for both Claude Code and the GitHub Copilot app, whichever
 model the latter runs. Keep every assistant instruction here: do not add
 `.github/copilot-instructions.md` or any other instruction file alongside it — the Copilot app reads
-this file too and would load the guidance twice.
+this file too and would load the guidance twice. The one exception is a procedure with several
+steps: it becomes a skill under `.claude/skills/`, which both load only when it is needed.
 
 ## What Thessera is
 
@@ -135,8 +136,8 @@ follows is only what you have to *do*.
 1. Add or update tests, and make sure they pass.
 2. Check the `*.md` files your change affects and update them — including this file,
    `.claude/CLAUDE.md`, whenever you find a gap or an ambiguity in the guidance here, or a change
-   makes something in it stale. A new assistant instruction goes into this file, never into a new
-   one.
+   makes something in it stale. A new assistant instruction goes into this file or, for a
+   procedure, into a skill, never into another new file.
 3. When a change turns on a decision rather than on a detail — a new seam, a rule the runtime
    enforces, a format that gets persisted — record it as an ADR in [`docs/architecture/`](../docs/architecture).
    Records in `docs/architecture/` are append-only: supersede, never rewrite. The vocabulary they and the READMEs
@@ -155,12 +156,13 @@ follows is only what you have to *do*.
     analyzer rules, ADRs, tests and the like — as a number. Word it counter-neutral instead (e.g.
     "our packages", "the analyzer rules"), so the text does not go stale the next time the count
     changes. This is mandatory, with no exception for a count that looks stable today.
-11. **Ground every design decision in recognised literature.** Whether you propose a solution, write
-    an ADR or change behaviour, name the sources it rests on — author, work and, where possible,
-    chapter or item (e.g. Evans, Vernon, Young, Fowler, Hohpe/Woolf, the Framework Design
-    Guidelines, Bloch) — and say where the solution deliberately departs from them and why. Cite
-    only what you are sure the source says; if you are not, say so instead of paraphrasing from
-    memory.
+11. **Ground design decisions in recognised literature.** When you write an ADR, or propose a
+    decision that needs one (item 3), name the sources it rests on — author, work and, where
+    possible, chapter or item (e.g. Evans, Vernon, Young, Fowler, Hohpe/Woolf, the Framework Design
+    Guidelines, Bloch) — and say where the solution deliberately departs from them and why. Any
+    other change, such as a bug fix, a refactoring or work that follows an existing ADR, needs no
+    sources. Cite only what you are sure the source says; if you are not, say so instead of
+    paraphrasing from memory.
 12. **No hacky implementations, no code smells.** Fix a problem at its cause in the design, never
     with a workaround that only makes the symptom disappear — no swallowed exceptions, no sleeps or
     retries that hide a race, no special cases for tests in production code. Code that carries one
