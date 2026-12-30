@@ -16,6 +16,12 @@ released is in [`RELEASING.md`](../RELEASING.md).
 anything else on `ubuntu-latest`. .NET is installed by the workflow only on GitHub's machines; the
 server provides its own SDK, which has to satisfy `global.json`.
 
+`build.yml` switches off the reuse of build processes (`MSBUILDDISABLENODEREUSE`,
+`UseSharedCompilation`). MSBuild and the C# compiler otherwise leave processes running that the next
+build of the same user takes over, also a build of another repository on the same server, and a
+runner ends what its own job started once that job is over. Without the reuse no run loses a process
+to another runner's clean-up, at the price of somewhat slower builds.
+
 ## The runner
 
 The runner is registered for this repository, not for the account, with the extra label `thessera`.
