@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using GaWeCodes.Thessera.Application.Cqrs;
 using GaWeCodes.Thessera.Application.DomainEvents;
 using GaWeCodes.Thessera.Application.ReadModels;
@@ -30,7 +31,7 @@ public sealed class EventSourcedStagedRebuildTests(PostgreSqlFixture fixture)
         await WaitUntilAsync(() => Task.FromResult(board.Find(id) is not null));
         var readDuringRebuild = default((string Name, long Version)?);
 
-        board.DuringRebuild(async () =>
+        board.DuringRebuild(id, async () =>
         {
             await SendAsync(host, new RenameRebuildProbe(id, "renamed"));
             await WaitUntilParkedAsync(host);
@@ -57,7 +58,7 @@ public sealed class EventSourcedStagedRebuildTests(PostgreSqlFixture fixture)
         await SendAsync(host, new StartRebuildProbe(id));
         await WaitUntilAsync(() => Task.FromResult(board.Find(id) is not null));
 
-        board.DuringRebuild(async () =>
+        board.DuringRebuild(id, async () =>
         {
             await SendAsync(host, new RenameRebuildProbe(id, "renamed"));
             await WaitUntilParkedAsync(host);
@@ -86,7 +87,7 @@ public sealed class EventSourcedStagedRebuildTests(PostgreSqlFixture fixture)
         var renameEventId = Guid.Empty;
         board.FailRenames = true;
 
-        board.DuringRebuild(async () =>
+        board.DuringRebuild(id, async () =>
         {
             await SendAsync(host, new RenameRebuildProbe(id, "renamed"));
             await WaitUntilParkedAsync(host);
@@ -170,7 +171,7 @@ public sealed class ProbeBoard
     private readonly Lock _gate = new();
     private Dictionary<Guid, (string Name, long Version)> _live = [];
     private Dictionary<Guid, (string Name, long Version)>? _shadow;
-    private Func<Task>? _duringRebuild;
+    private readonly ConcurrentDictionary<Guid, Func<Task>> _duringRebuild = new();
 
     public bool HasShadow
     {
@@ -185,9 +186,10 @@ public sealed class ProbeBoard
 
     public bool FailRenames { get; set; }
 
-    public void DuringRebuild(Func<Task> action) => _duringRebuild = action;
+    public void DuringRebuild(Guid id, Func<Task> action) => _duringRebuild[id] = action;
 
-    public Task RunDuringRebuildAsync() => Interlocked.Exchange(ref _duringRebuild, null)?.Invoke() ?? Task.CompletedTask;
+    public Task RunDuringRebuildAsync(Guid id) =>
+        _duringRebuild.TryRemove(id, out var action) ? action() : Task.CompletedTask;
 
     public (string Name, long Version)? Find(Guid id)
     {
@@ -283,7 +285,7 @@ public sealed class ProbeBoardRebuilder(ProbeBoard board) : IStagedReadModelRebu
     {
         ArgumentNullException.ThrowIfNull(aggregate);
 
-        await board.RunDuringRebuildAsync();
+        await board.RunDuringRebuildAsync(aggregate.Id.Value);
         board.WriteShadow(aggregate.Id.Value, aggregate.Name, ((IStateOwner)aggregate).Version);
     }
 

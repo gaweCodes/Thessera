@@ -40,7 +40,7 @@ public sealed class OpenBaoFixture : IAsyncLifetime
             await AdministerAsync(HttpMethod.Post, "sys/mounts/transit", """{"type":"transit"}""");
             Available = true;
         }
-        catch (Exception exception) when (!ContainerRequirement.ContainersRequired)
+        catch (DockerUnavailableException exception) when (!ContainerRequirement.ContainersRequired)
         {
             Available = false;
             SkipReason = $"OpenBao Testcontainer could not be started (Docker required): {exception.Message}";

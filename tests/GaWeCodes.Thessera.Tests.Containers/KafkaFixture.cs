@@ -1,3 +1,4 @@
+using DotNet.Testcontainers.Builders;
 using Testcontainers.Kafka;
 
 namespace GaWeCodes.Thessera.Tests;
@@ -21,7 +22,7 @@ public sealed class KafkaFixture : IAsyncLifetime
             BootstrapServers = _container.GetBootstrapAddress().Replace("PLAINTEXT://", string.Empty, StringComparison.Ordinal);
             Available = true;
         }
-        catch (Exception exception) when (!ContainerRequirement.ContainersRequired)
+        catch (DockerUnavailableException exception) when (!ContainerRequirement.ContainersRequired)
         {
             Available = false;
             SkipReason = $"Kafka Testcontainer could not be started (Docker required): {exception.Message}";

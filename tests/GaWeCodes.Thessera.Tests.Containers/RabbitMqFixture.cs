@@ -1,3 +1,4 @@
+using DotNet.Testcontainers.Builders;
 using Testcontainers.RabbitMq;
 
 namespace GaWeCodes.Thessera.Tests;
@@ -21,7 +22,7 @@ public sealed class RabbitMqFixture : IAsyncLifetime
             ConnectionUri = new Uri(_container.GetConnectionString());
             Available = true;
         }
-        catch (Exception exception) when (!ContainerRequirement.ContainersRequired)
+        catch (DockerUnavailableException exception) when (!ContainerRequirement.ContainersRequired)
         {
             Available = false;
             SkipReason = $"RabbitMQ Testcontainer could not be started (Docker required): {exception.Message}";
